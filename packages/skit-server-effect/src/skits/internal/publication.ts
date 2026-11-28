@@ -182,7 +182,7 @@ export const makePublication = (
         "Publication.StaleRevision": (error) => cleanup.pipe(Effect.andThen(Effect.fail(error))),
         "Cloudflare.DatabaseError": (insertError) =>
           Effect.gen(function* () {
-            yield* cleanup;
+            // A database error may follow a committed insert; retain its archive.
             const raced = yield* findRelease(input.owner, input.slug, input.version).pipe(
               Effect.catch((lookupError) =>
                 Effect.logError("release conflict lookup failed", lookupError).pipe(

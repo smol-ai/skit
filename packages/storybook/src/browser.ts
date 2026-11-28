@@ -286,7 +286,10 @@ export function mountStorybook(
     if (!recording) {
       const story = journeyStories[item.index];
       if (!story) return;
-      recording = Effect.runPromise(story.record);
+      recording = Effect.runPromise(story.record).catch((error: unknown) => {
+        recordings.delete(item.index);
+        return Promise.reject(error);
+      });
       recordings.set(item.index, recording);
     }
     const journey = await recording;

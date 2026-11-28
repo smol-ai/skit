@@ -13,8 +13,8 @@ export const pins = {
   tartSha256: "e680a734febccfce7d4e910c1f7f13fc3b00f19a181c945e2d746de3214c32c2",
   image:
     "ghcr.io/cirruslabs/debian@sha256:26d5e519b5f25ed7e165cc2e138695a3541b0b7e53f267bb63bb08a49588bdfa",
-  node: "22.23.4",
-  nodeSha256: "6287aa46b6c375d816e63ae66d024fbbfd70404825aabdfdf898a970871d2f4b",
+  node: "24.22.1",
+  nodeSha256: "dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e",
   pnpm: "11.23.0",
 };
 export const baseline = "skit-base";

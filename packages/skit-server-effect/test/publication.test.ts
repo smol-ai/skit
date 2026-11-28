@@ -246,3 +246,38 @@ describe("Publication", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 });
+
+it.effect("retains the committed archive when the release insert response is lost", () =>
+  Effect.gen(function* () {
+    yield* prepareDatabase();
+    const skits = yield* Skits;
+    const publication = yield* skits.preparePublication(principal, { owner: "alice", slug: "tools" });
+    const db = env.DB;
+    const prepare = db.prepare.bind(db);
+    let committed = false;
+    const fault = vi.spyOn(db, "prepare").mockImplementation((query) => {
+      const statement = prepare(query);
+      if (!query.includes("INSERT INTO releases")) return statement;
+      const bind = statement.bind.bind(statement);
+      vi.spyOn(statement, "bind").mockImplementation((...values) => {
+        const bound = bind(...values);
+        const all = bound.all.bind(bound);
+        vi.spyOn(bound, "all").mockImplementation(async () => {
+          await all();
+          committed = true;
+          throw new Error("Network connection lost");
+        });
+        return bound;
+      });
+      return statement;
+    });
+    yield* publication.publish({ version: "1.0.0", archive: zipSync(Object.fromEntries(files)) })
+      .pipe(Effect.result, Effect.ensuring(Effect.sync(() => fault.mockRestore())));
+    expect(committed).toBe(true);
+    const sql = yield* D1Client.D1Client;
+    const rows = yield* sql<{ archive_object_key: string }>`SELECT archive_object_key FROM releases`;
+    expect(rows).toHaveLength(1);
+    const blobs = yield* BlobStore;
+    expect(yield* blobs.exists("check committed archive", rows[0]!.archive_object_key)).toBe(true);
+  }).pipe(Effect.provide(testLayer)),
+);
