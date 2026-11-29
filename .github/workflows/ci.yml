@@ -11,9 +11,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quality:
+  typecheck:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - name: Cancel run on failure
+        if: failure()
+        run: gh run cancel ${{ github.run_id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,6 +53,7 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
       - name: Keep existing D1 migrations unchanged
         run: |
           if [[ -n "$MIGRATION_BASE" && ! "$MIGRATION_BASE" =~ ^0+$ ]] &&
@@ -37,9 +65,50 @@ jobs:
           MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           MIGRATION_HEAD: ${{ github.sha }}
       - run: pnpm --filter @smolai/skit-server-effect exec vitest run --config vitest.scripts.config.ts
-      - run: pnpm format:check
       - run: pnpm lint
-      - run: pnpm typecheck
+      - name: Cancel run on failure
+        if: failure()
+        run: gh run cancel ${{ github.run_id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  lint-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run --config vitest.lint.config.ts
+
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.0"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @smolai/skit-core exec vitest run --shard=${{ matrix.shard }}/3
 
   unit:
     runs-on: ubuntu-latest
@@ -57,8 +126,6 @@ jobs:
         with:
           bun-version: "1.3.0"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run --config vitest.lint.config.ts
-      - run: pnpm --filter @smolai/skit-core test
       - run: pnpm --filter @smolai/skit-devtools test
       - run: pnpm --filter @smolai/skit-tui test
       - run: pnpm --filter @smolai/skit-storybook test
@@ -136,10 +203,10 @@ jobs:
 
   check:
     if: ${{ always() }}
-    needs: [quality, unit, cli, package, server, e2e]
+    needs: [typecheck, lint, lint-tests, core, unit, cli, package, server, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Require every check to pass
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: test "$RESULTS" = "success success success success success success"
+        run: test "$RESULTS" = "success success success success success success success success success"
