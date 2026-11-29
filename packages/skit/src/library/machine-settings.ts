@@ -116,14 +116,16 @@ export const updateDiscovery = Effect.fn("MachineSettings.updateDiscovery")(func
       // would make later scans inspect only watched repositories, of which there are none.
       repositoryDecisionsInitialized:
         prior.repositoryDecisionsInitialized || (choices.repositories?.length ?? 0) > 0,
-      discoveryRoots: choices.discoveryRoots === undefined
-        ? prior.discoveryRoots
-        : [...new Set(choices.discoveryRoots.map((path) => resolve(path)))].sort(),
-      repositories: choices.repositories === undefined
-        ? prior.repositories
-        : [...decisions]
-            .map(([path, entry]) => ({ ...entry, path }))
-            .sort((left, right) => left.path.localeCompare(right.path)),
+      discoveryRoots:
+        choices.discoveryRoots === undefined
+          ? prior.discoveryRoots
+          : [...new Set(choices.discoveryRoots.map((path) => resolve(path)))].sort(),
+      repositories:
+        choices.repositories === undefined
+          ? prior.repositories
+          : [...decisions]
+              .map(([path, entry]) => ({ ...entry, path }))
+              .sort((left, right) => left.path.localeCompare(right.path)),
     };
   });
 });

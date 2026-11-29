@@ -11,7 +11,9 @@ let attempts = 0;
 const harness = await createTestRenderer({ width: 130, height: 40, kittyKeyboard: true });
 try {
   Object.assign(story, {
-    record: Effect.suspend(() => ++attempts === 1 ? Effect.die("temporary fixture failure") : original),
+    record: Effect.suspend(() =>
+      ++attempts === 1 ? Effect.die("temporary fixture failure") : original,
+    ),
   });
   const app = mountStorybook(harness.renderer, { animate: false });
   async function settle() {

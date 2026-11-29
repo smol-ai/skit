@@ -87,7 +87,16 @@ test("built CLI publishes a version downloadable from the local Worker", async (
       });
     };
     await run("author", "init", root);
-    await run("author", "sync", root, "--to", "author-proof/audit-release", "--visibility", "private", "--apply");
+    await run(
+      "author",
+      "sync",
+      root,
+      "--to",
+      "author-proof/audit-release",
+      "--visibility",
+      "private",
+      "--apply",
+    );
     await run("author", "publish", root, "--version", "1.0.0");
     const download = async () => {
       const path = "/api/skits/author-proof/audit-release/releases/1.0.0/download";
@@ -107,6 +116,6 @@ test("built CLI publishes a version downloadable from the local Worker", async (
     expect(await download()).toEqual(archive);
   } finally {
     await server.close();
-    await rm(directory, {recursive:true,force:true});
+    await rm(directory, { recursive: true, force: true });
   }
 });
