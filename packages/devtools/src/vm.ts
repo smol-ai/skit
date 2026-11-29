@@ -64,8 +64,8 @@ export const makeVm = Effect.gen(function* () {
     }
     if (!(yield* tart.state(baseline))) {
       yield* tart.run(["clone", pins.image, baseline], { timeout: "15 minutes" });
-      yield* tart.run(["set", baseline, "--cpu", "2", "--memory", "2048"]);
     }
+    yield* tart.run(["set", baseline, "--cpu", "2", "--memory", "2048"]);
     yield* tart.start(baseline);
     const script = Buffer.from(config.guestScript).toString("utf8");
     yield* tart.job(

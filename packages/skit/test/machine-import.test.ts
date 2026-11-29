@@ -1,4 +1,4 @@
-import { assert, it } from "@effect/vitest";
+import { assert, expect, it } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
 import { systemError } from "effect/PlatformError";
 import { SqlClient } from "effect/sql";
@@ -211,6 +211,8 @@ it.effect(
           assert.ok(loaded);
           const raw = JSON.parse(JSON.stringify(loaded));
           assert.deepStrictEqual(raw.legacyMachineId, machine.legacyMachineId);
+          expect.soft(loaded.discoveryRoots).toEqual(machine.discoveryRoots);
+          expect.soft(loaded.repositories).toEqual(machine.repositories);
         }),
         true,
       );

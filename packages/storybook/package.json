@@ -7,9 +7,9 @@
   "scripts": {
     "start": "bun src/index.ts",
     "dev": "bun --watch src/index.ts",
-    "test": "vitest run && bun scripts/playback-smoke.ts",
+    "test": "vitest run && bun scripts/playback-smoke.ts && bun scripts/preview-retry-smoke.ts",
     "test:atlas-map": "vitest run test/atlas-system-map.test.ts test/atlas-provider-scopes.test.ts test/atlas-provider-tracing.test.ts web/test/routing.story.test.ts web/test/node-graph.test.ts",
-    "test:preview": "bun scripts/playback-smoke.ts",
+    "test:preview": "bun scripts/playback-smoke.ts && bun scripts/preview-retry-smoke.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web/tsconfig.json",
     "image": "bun src/image/main.ts",
     "atlas": "vite",

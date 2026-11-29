@@ -315,3 +315,43 @@ it.live("reports an actionable stale lock after a different process is SIGKILLed
     expect(yield* fs.exists(join(root, "locks/skit-crash.lock"))).toBe(true);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live(
+  "retrying baseline preparation applies the requested VM resources before marking it ready",
+  () =>
+    Effect.gen(function* () {
+      const { fs, config } = yield* fixture;
+      let exists = false;
+      let attempts = 0;
+      let configured = false;
+      const adapter = Tart.of({
+        state: () => Effect.sync(() => (exists ? "stopped" : undefined)),
+        run: (args) =>
+          Effect.gen(function* () {
+            if (args[0] === "clone") exists = true;
+            if (args[0] === "set") {
+              attempts++;
+              if (attempts === 1) return yield* new VmError({ message: "temporary set failure" });
+              configured = true;
+            }
+            return success();
+          }),
+        start: () => Effect.void,
+        stop: () => Effect.void,
+        job: () => Effect.succeed(success()),
+        guest: () => Effect.succeed(success("installed")),
+      });
+      const vm = yield* makeVm.pipe(
+        Effect.provideService(Tart, adapter),
+        Effect.provideService(Configuration, config),
+        Effect.provide(processesLayer),
+      );
+      yield* Effect.gen(function* () {
+        expect((yield* Effect.result(vm.baseline))._tag).toBe("Failure");
+        expect(yield* fs.exists(join(config.root, "baseline.json"))).toBe(false);
+        yield* vm.baseline;
+        expect(yield* fs.exists(join(config.root, "baseline.json"))).toBe(true);
+        expect(configured).toBe(true);
+      }).pipe(Effect.provideService(Configuration, config));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
