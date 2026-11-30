@@ -1144,6 +1144,35 @@ describe("skit update", () => {
       );
 
       it.effect(
+        "unattended update leaves removal grace pending without sleeping under its lease",
+        () =>
+          Effect.gen(function* () {
+            const f = yield* fixture;
+            yield* Effect.gen(function* () {
+              yield* enable(f.root, f.home);
+              yield* f.fs.remove(join(f.root, "skills/review/notes.txt"));
+              const before = yield* Clock.currentTimeMillis;
+              const result = yield* updateAuthorWorkspace(
+                f.root,
+                { home: f.home, confirmRemovals: false },
+                {
+                  origin: Effect.die("Unconnected workspace needs no Registry"),
+                  connect: () => Effect.die("Unconnected workspace needs no Registry"),
+                },
+              );
+              assert.strictEqual(result.installation._tag, "Success");
+              assert.strictEqual(yield* Clock.currentTimeMillis, before);
+              assert.isTrue(yield* f.fs.exists(join(f.agents, "review/notes.txt")));
+              const workspaces = yield* AuthorWorkspace;
+              yield* workspaces.acquire(yield* workspaces.resolveRoot(f.root)).pipe(Effect.scoped);
+              yield* TestClock.adjust("10 seconds");
+              yield* updateAuthoredSkills(f.root);
+              assert.isFalse(yield* f.fs.exists(join(f.agents, "review/notes.txt")));
+            }).pipe(Effect.provide(f.layer));
+          }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+      );
+
+      it.effect(
         "interrupting manual confirmation releases its lease and restarts removal grace",
         () =>
           Effect.gen(function* () {

@@ -11,9 +11,8 @@ import { SourceRestoreInvalid } from "../library/source-restore-failures.js";
 import { SourceFetchFailure } from "../sources/fetch-failures.js";
 import { MachineSettingsFailure } from "../library/machine-settings-failures.js";
 import { AuthoredSkillIssue } from "../library/authored-skill-issues.js";
-import { Effect, FileSystem, Option, Ref, Schedule, Schema, Stream } from "effect";
+import { Effect, Option, Ref, Schedule, Schema, Stream } from "effect";
 import { SchemaFailure } from "../shared/schema-issue.js";
-import { isAbsolute, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { AuthorHistoryFailure } from "./history-failures.js";
 import { WorkspaceFailure } from "./workspace-contracts.js";
@@ -23,10 +22,10 @@ import { SyncFailure } from "../sync/failures.js";
 import { SkitContractError } from "../api/contracts.js";
 import { ApplyFailure } from "../library/apply-failure.js";
 import { SourceFailure } from "../sources/failures.js";
-import { AuthorWorkspace, AuthorWorkspaceUnsafe } from "./internal/workspace.js";
+import { AuthorWorkspace } from "./internal/workspace.js";
 import { AuthorHistory } from "./internal/history.js";
 import { NoRemoteHome } from "./failures.js";
-import { nativeIdentityOf, sameNativeIdentity } from "../artifact/tree.js";
+import { prepareAuthorWatcher } from "./background.js";
 import { AuthorSyncResult } from "./sync-result.js";
 import { syncAuthorWorkspace } from "./sync.js";
 import type { AuthorRegistry } from "./transport.js";
@@ -106,23 +105,16 @@ export const watchAuthorWorkspace = Effect.fn("Author.watch")(function* <E, R, P
   registry: Pick<AuthorRegistry<E, R, P>, "origin" | "connect">,
   report: (event: AuthorWatchEvent) => Effect.Effect<void, never, R2>,
 ) {
-  const fs = yield* FileSystem.FileSystem;
   const workspaces = yield* AuthorWorkspace;
   const history = yield* AuthorHistory;
   const root = yield* workspaces.resolveRoot(input);
   const initial = yield* workspaces.read(root);
   if (initial.connection._tag !== "Connected" || Option.isNone(initial.identity))
     return yield* new NoRemoteHome();
-  const remote = initial.connection.remote;
-  const workspaceId = initial.identity.value.workspaceId;
-  const native = nativeIdentityOf(yield* fs.stat(root));
-  const unsafe = () =>
-    new AuthorWorkspaceUnsafe({
-      path: root,
-      reason: { _tag: "WatchedRootReplaced" },
-    });
-  if (Option.isNone(native)) return yield* unsafe();
-  const original = native.value;
+  const watcher = yield* prepareAuthorWatcher(
+    { root, workspace_id: initial.identity.value.workspaceId },
+    { debounce: "100 millis", trackUnsynced: false },
+  );
   const previous = yield* Ref.make<{ id: string; tree: readonly TreeEntry[] } | undefined>(
     undefined,
   );
@@ -134,16 +126,7 @@ export const watchAuthorWorkspace = Effect.fn("Author.watch")(function* <E, R, P
   const previousInstall = yield* Ref.make<{ issues: string; configuration: string } | undefined>(
     undefined,
   );
-  const checkRoot = Effect.gen(function* () {
-    if ((yield* fs.realPath(root)) !== root) return yield* unsafe();
-    const current = nativeIdentityOf(yield* fs.stat(root));
-    const identity = yield* workspaces.readIdentity(root);
-    if (
-      !Option.exists(current, (value) => sameNativeIdentity(original, value)) ||
-      !Option.exists(identity, (value) => value.workspaceId === workspaceId)
-    )
-      return yield* unsafe();
-  });
+  const checkRoot = watcher.check;
   const recovered = (operation: "observe" | "install" | "sync" | "events") =>
     Effect.gen(function* () {
       const hadFailure = yield* Ref.modify(failures, (current) => {
@@ -171,8 +154,7 @@ export const watchAuthorWorkspace = Effect.fn("Author.watch")(function* <E, R, P
     });
   const observe = (trigger: "filesystem" | "rescan") =>
     Effect.gen(function* () {
-      yield* checkRoot;
-      const saved = yield* history.refresh(root);
+      const saved = yield* watcher.refresh;
       const before = yield* Ref.get(previous);
       if (before?.id !== saved.id) {
         const tree = yield* history.engineStore.tree(saved.treeHash);
@@ -238,14 +220,6 @@ export const watchAuthorWorkspace = Effect.fn("Author.watch")(function* <E, R, P
   }).pipe(Effect.catch((error) => retrying("install", error)));
   const synchronize = Effect.gen(function* () {
     yield* checkRoot;
-    const workspace = yield* workspaces.read(root);
-    if (
-      workspace.connection._tag !== "Connected" ||
-      workspace.connection.remote.origin !== remote.origin ||
-      workspace.connection.remote.namespace !== remote.namespace ||
-      workspace.connection.remote.skit !== remote.skit
-    )
-      return yield* unsafe();
     const result = yield* syncAuthorWorkspace(
       root,
       { home: options.home, apply: true, confirmRemovals: false },
@@ -261,21 +235,7 @@ export const watchAuthorWorkspace = Effect.fn("Author.watch")(function* <E, R, P
   );
   // Controls/history writes must not retrigger content capture. Periodic rescans also heal
   // missed events, replaced roots and a backend whose native watch temporarily fails.
-  const events = fs.watch(root, { recursive: true }).pipe(
-    Stream.filter((event) => {
-      const path = (isAbsolute(event.path) ? relative(root, event.path) : event.path).replaceAll(
-        "\\",
-        "/",
-      );
-      return (
-        path !== ".skit" &&
-        !path.startsWith(".skit/") &&
-        path !== ".git" &&
-        !path.startsWith(".git/") &&
-        path !== "skit.remote.json"
-      );
-    }),
-    Stream.debounce("100 millis"),
+  const events = watcher.events.pipe(
     Stream.tap(() => recovered("events")),
     Stream.map(() => "filesystem" as const),
     Stream.catch((error) =>

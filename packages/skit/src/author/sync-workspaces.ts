@@ -19,7 +19,13 @@ export const syncAuthorWorkspaces = Effect.fn("Author.syncWorkspaces")(function*
     home,
     userHome,
     apply,
-  }: { readonly home: string; readonly userHome: string; readonly apply: boolean },
+    confirmRemovals,
+  }: {
+    readonly home: string;
+    readonly userHome: string;
+    readonly apply: boolean;
+    readonly confirmRemovals?: boolean;
+  },
   registry: Pick<AuthorRegistry<E, R, P>, "origin" | "connect"> &
     Pick<AuthorRegistry<ListError, ListRequirements>, "list">,
 ) {
@@ -62,10 +68,20 @@ export const syncAuthorWorkspaces = Effect.fn("Author.syncWorkspaces")(function*
       if (!imported)
         return {
           status: "sync" as const,
-          sync: yield* syncAuthorWorkspace(root, { home, apply: true }, registry, lease),
+          sync: yield* syncAuthorWorkspace(
+            root,
+            { home, apply: true, confirmRemovals },
+            registry,
+            lease,
+          ),
         };
 
-      const updated = yield* updateAuthorWorkspace(root, { home }, registry, lease);
+      const updated = yield* updateAuthorWorkspace(
+        root,
+        { home, confirmRemovals },
+        registry,
+        lease,
+      );
       return {
         status: "updated" as const,
         ...(updated.installation._tag === "Failure"

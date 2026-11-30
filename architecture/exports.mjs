@@ -1,5 +1,6 @@
 /** Core package subpaths and source files used by Oxlint import rules. */
 export const coreExports = {
+  "./daemon": { source: "packages/skit/src/daemon/daemon.ts" },
   "./sync/failures": { source: "packages/skit/src/sync/failures.ts" },
   "./platform/home-lock": { source: "packages/skit/src/platform/home-lock.ts" },
   "./machine-settings": { source: "packages/skit/src/library/machine-settings.ts" },

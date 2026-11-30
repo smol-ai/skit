@@ -1,3 +1,5 @@
+import { DaemonServiceFailure } from "../platform/daemon/failures.js";
+import { DaemonAlreadyRunning } from "@smolai/skit-core/daemon";
 import { LibraryInvariantFailed } from "@smolai/skit-core/library";
 import { AuthorWorkspaceInvariantFailed } from "@smolai/skit-core/author/workspace-contracts";
 import { ArchiveStreamInvalid } from "@smolai/skit-core/universal/consumer";
@@ -99,6 +101,8 @@ const RecoveryOutput = Schema.Struct({
 /** Owner codecs project failure facts only when the command crosses the JSON boundary. */
 const FailureFacts: Schema.Codec<unknown, unknown> = Schema.suspend(() =>
   Schema.Union([
+    DaemonAlreadyRunning,
+    DaemonServiceFailure,
     BootstrapFailure,
     HelpDocumentMissing,
     UpdateCheckTimedOut,

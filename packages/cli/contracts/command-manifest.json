@@ -1377,6 +1377,251 @@
     },
     {
       "path": [
+        "daemon",
+        "run"
+      ],
+      "stability": "experimental",
+      "summary": "Keep connected Author Workspaces and the Library synchronized.",
+      "effects": {
+        "capabilities": [
+          "filesystem.read",
+          "filesystem.write",
+          "network.read",
+          "network.write",
+          "process.execute"
+        ],
+        "subprocesses": [
+          "/usr/bin/security find-generic-password",
+          "secret-tool lookup",
+          "git init --bare",
+          "git ls-files",
+          "git check-ignore"
+        ]
+      },
+      "outputSchemas": [
+        "skit.daemon.event.v1"
+      ],
+      "interactive": false,
+      "examples": [],
+      "positionals": [],
+      "flags": {
+        "json": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Emit structured JSON."
+        },
+        "home": {
+          "type": "string",
+          "valueName": "string",
+          "description": "Override the SKIT state directory."
+        },
+        "help": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Show help information"
+        },
+        "version": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Show version information"
+        },
+        "completions": {
+          "type": "<bash|zsh|fish|powershell|sh|pwsh>",
+          "valueName": "<bash|zsh|fish|powershell|sh|pwsh>",
+          "description": "Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)"
+        },
+        "log-level": {
+          "type": "<all|trace|debug|info|warn|warning|error|fatal|none>",
+          "valueName": "<all|trace|debug|info|warn|warning|error|fatal|none>",
+          "description": "Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)"
+        }
+      }
+    },
+    {
+      "path": [
+        "daemon",
+        "status"
+      ],
+      "stability": "experimental",
+      "summary": "Show daemon liveness and saved workspace sync status.",
+      "effects": {
+        "capabilities": [
+          "filesystem.read",
+          "filesystem.write"
+        ]
+      },
+      "outputSchemas": [
+        "skit.daemon.status.v1"
+      ],
+      "interactive": false,
+      "examples": [],
+      "positionals": [],
+      "flags": {
+        "json": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Emit structured JSON."
+        },
+        "home": {
+          "type": "string",
+          "valueName": "string",
+          "description": "Override the SKIT state directory."
+        },
+        "help": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Show help information"
+        },
+        "version": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Show version information"
+        },
+        "completions": {
+          "type": "<bash|zsh|fish|powershell|sh|pwsh>",
+          "valueName": "<bash|zsh|fish|powershell|sh|pwsh>",
+          "description": "Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)"
+        },
+        "log-level": {
+          "type": "<all|trace|debug|info|warn|warning|error|fatal|none>",
+          "valueName": "<all|trace|debug|info|warn|warning|error|fatal|none>",
+          "description": "Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)"
+        }
+      }
+    },
+    {
+      "path": [
+        "daemon",
+        "install"
+      ],
+      "stability": "experimental",
+      "summary": "Install and start the daemon's user service.",
+      "effects": {
+        "capabilities": [
+          "filesystem.read",
+          "filesystem.write",
+          "process.execute"
+        ],
+        "subprocesses": [
+          "/bin/launchctl print",
+          "/bin/launchctl bootout",
+          "/bin/launchctl enable",
+          "/bin/launchctl bootstrap",
+          "systemctl --user daemon-reload",
+          "systemctl --user enable",
+          "systemctl --user restart"
+        ]
+      },
+      "outputSchemas": [
+        "skit.daemon.service.v1"
+      ],
+      "interactive": false,
+      "examples": [],
+      "positionals": [],
+      "flags": {
+        "json": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Emit structured JSON."
+        },
+        "dry-run": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Preview service changes without writing files or invoking the supervisor."
+        },
+        "home": {
+          "type": "string",
+          "valueName": "string",
+          "description": "Override the SKIT state directory."
+        },
+        "help": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Show help information"
+        },
+        "version": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Show version information"
+        },
+        "completions": {
+          "type": "<bash|zsh|fish|powershell|sh|pwsh>",
+          "valueName": "<bash|zsh|fish|powershell|sh|pwsh>",
+          "description": "Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)"
+        },
+        "log-level": {
+          "type": "<all|trace|debug|info|warn|warning|error|fatal|none>",
+          "valueName": "<all|trace|debug|info|warn|warning|error|fatal|none>",
+          "description": "Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)"
+        }
+      }
+    },
+    {
+      "path": [
+        "daemon",
+        "uninstall"
+      ],
+      "stability": "experimental",
+      "summary": "Stop and remove the daemon's user service.",
+      "effects": {
+        "capabilities": [
+          "filesystem.read",
+          "filesystem.write",
+          "process.execute"
+        ],
+        "subprocesses": [
+          "/bin/launchctl print",
+          "/bin/launchctl bootout",
+          "systemctl --user disable --now",
+          "systemctl --user daemon-reload"
+        ]
+      },
+      "outputSchemas": [
+        "skit.daemon.service.v1"
+      ],
+      "interactive": false,
+      "examples": [],
+      "positionals": [],
+      "flags": {
+        "json": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Emit structured JSON."
+        },
+        "dry-run": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Preview service changes without writing files or invoking the supervisor."
+        },
+        "home": {
+          "type": "string",
+          "valueName": "string",
+          "description": "Override the SKIT state directory."
+        },
+        "help": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Show help information"
+        },
+        "version": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Show version information"
+        },
+        "completions": {
+          "type": "<bash|zsh|fish|powershell|sh|pwsh>",
+          "valueName": "<bash|zsh|fish|powershell|sh|pwsh>",
+          "description": "Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)"
+        },
+        "log-level": {
+          "type": "<all|trace|debug|info|warn|warning|error|fatal|none>",
+          "valueName": "<all|trace|debug|info|warn|warning|error|fatal|none>",
+          "description": "Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)"
+        }
+      }
+    },
+    {
+      "path": [
         "feedback",
         "send"
       ],

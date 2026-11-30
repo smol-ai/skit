@@ -203,6 +203,10 @@
     "./library/local-state-violation": {
       "types": "./dist/library/local-state-violation.d.ts",
       "import": "./dist/library/local-state-violation.js"
+    },
+    "./daemon": {
+      "types": "./dist/daemon/daemon.d.ts",
+      "import": "./dist/daemon/daemon.js"
     }
   },
   "scripts": {

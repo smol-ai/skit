@@ -107,7 +107,11 @@ const syncAndRefresh = Effect.fn("Author.syncAndRefresh")(function* <S, E, R, A,
  * another stable observation before releasing the lease, independently of its network outcome. */
 export const updateAuthorWorkspace = Effect.fn("Author.updateWorkspace")(function* <E, R, P>(
   input: string,
-  options: { readonly home: string; readonly expectedImportId?: string },
+  options: {
+    readonly home: string;
+    readonly expectedImportId?: string;
+    readonly confirmRemovals?: boolean;
+  },
   registry: Pick<AuthorRegistry<E, R, P>, "origin" | "connect">,
   heldLease?: WorkspaceLease,
 ) {
@@ -123,7 +127,7 @@ export const updateAuthorWorkspace = Effect.fn("Author.updateWorkspace")(functio
       }),
     ));
   const installation = yield* updateAuthoredSkills(root, lease, {
-    confirmRemovals: true,
+    confirmRemovals: options.confirmRemovals ?? true,
     ...(options.expectedImportId === undefined
       ? {}
       : { expectedImportId: options.expectedImportId }),
@@ -136,7 +140,7 @@ export const updateAuthorWorkspace = Effect.fn("Author.updateWorkspace")(functio
     syncAuthorWorkspace(root, { ...options, apply: true }, registry, lease).pipe(
       Effect.timeout("30 seconds"),
     ),
-    updateAuthoredSkills(root, lease, { confirmRemovals: true }),
+    updateAuthoredSkills(root, lease, { confirmRemovals: options.confirmRemovals ?? true }),
   );
   if (installation._tag === "Success" && updated._tag === "Success") {
     const copies = [

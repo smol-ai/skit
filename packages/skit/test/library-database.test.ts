@@ -655,7 +655,7 @@ it.effect("refuses newer database migrations with the known and observed version
         _tag: "NewerDatabaseMigration",
         databasePath: path,
         migration: 15,
-        supported: 2,
+        supported: 3,
       });
   }).pipe(Effect.provide(skitLayer), Effect.scoped),
 );
@@ -674,7 +674,9 @@ it.effect("upgrades a populated database without inventing a local Draft selecti
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
         yield* sql`DROP TABLE library_local_draft_imports`;
-        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 2`;
+        yield* sql`DROP TABLE daemon_runtime`;
+        yield* sql`DROP TABLE daemon_workspaces`;
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 2`;
       }),
     );
     yield* prepareLibraryDatabase(home);
@@ -720,8 +722,8 @@ it.effect("revalidates a database that appeared after the initial probe", () =>
     if (error._tag === "InvalidLibraryState")
       assert.deepStrictEqual(error.reason, {
         _tag: "DatabaseMigrationsMismatch",
-        expected: ["1_library", "2_local_draft_imports"],
-        actual: ["1_unexpected", "2_local_draft_imports"],
+        expected: ["1_library", "2_local_draft_imports", "3_daemon_status"],
+        actual: ["1_unexpected", "2_local_draft_imports", "3_daemon_status"],
       });
   }).pipe(Effect.provide(skitLayer), Effect.scoped),
 );
@@ -910,7 +912,7 @@ for (const bad of ["document", "migration"])
       if (failed._tag === "InvalidLibraryState")
         assert.deepStrictEqual(failed.reason, {
           _tag: "DatabaseMigrationsMismatch",
-          expected: ["1_library", "2_local_draft_imports"],
+          expected: ["1_library", "2_local_draft_imports", "3_daemon_status"],
           actual: [bad === "document" ? "1_document_library" : "1_unknown"],
         });
       const after = yield* withLibraryDatabase(

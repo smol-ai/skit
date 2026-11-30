@@ -13,6 +13,7 @@ import {
   createAuthorHistoryTables,
   createAuthorMetadataTables,
 } from "../author/contracts.js";
+import { createDaemonTables } from "../daemon/tables.js";
 import { createFileBytesTable } from "../artifact/file-bytes-table.js";
 
 export const libraryDatabasePath = (home: string) => join(resolve(home), "library.sqlite");
@@ -89,6 +90,7 @@ const libraryMigrations = () => ({
       import_id TEXT PRIMARY KEY REFERENCES library_imports(import_id) ON DELETE CASCADE
     ) STRICT`;
   }),
+  "003_daemon_status": createDaemonTables,
 });
 
 /** Schema changes load only the owner rows whose layout changes; never legacy files. */

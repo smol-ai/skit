@@ -1,0 +1,213 @@
+{
+  "$id": "skit.daemon.event.v1",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "enum": [
+            "runtime"
+          ]
+        },
+        "status": {
+          "type": "object",
+          "properties": {
+            "pid": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "started_at": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "starting",
+                "idle",
+                "retrying",
+                "busy",
+                "blocked",
+                "auth_required",
+                "scope_missing",
+                "conflicted",
+                "stopped"
+              ]
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "last_sync_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "conflicts": {
+              "anyOf": [
+                {},
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "discovery_error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "pid",
+            "started_at",
+            "state",
+            "reason",
+            "last_sync_at",
+            "conflicts",
+            "discovery_error"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "event",
+        "status"
+      ],
+      "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "enum": [
+            "workspace"
+          ]
+        },
+        "status": {
+          "type": "object",
+          "properties": {
+            "workspace_id": {
+              "type": "string"
+            },
+            "root": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "starting",
+                "idle",
+                "retrying",
+                "busy",
+                "blocked",
+                "auth_required",
+                "scope_missing",
+                "conflicted",
+                "stopped"
+              ]
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "last_sync_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "unsynced_revisions": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "refresh_error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "installation_error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "workspace_id",
+            "root",
+            "state",
+            "reason",
+            "last_sync_at",
+            "unsynced_revisions",
+            "refresh_error",
+            "installation_error"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "event",
+        "status"
+      ],
+      "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "enum": [
+            "workspace_removed"
+          ]
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "workspace_id"
+      ],
+      "additionalProperties": true
+    }
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

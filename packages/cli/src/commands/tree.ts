@@ -1,3 +1,4 @@
+import { daemonCliCommand } from "../daemon/commands.js";
 import { GlobalParameters, withSharedFlags } from "./definition.js";
 import { usageCliCommand } from "./library-usage.js";
 import { Command } from "effect/cli";
@@ -129,6 +130,7 @@ export const skitCommand = Command.make("skit").pipe(
     Command.provide(doctorCliCommand, libraryLayer),
     Command.provide(disableCliCommand, libraryLayer),
     Command.provide(enableCliCommand, libraryLayer),
+    daemonCliCommand,
     feedbackCommand,
     Command.provide(inventoryCliCommand, libraryLayer),
     libraryCommand,

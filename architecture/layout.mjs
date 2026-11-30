@@ -18,6 +18,8 @@ export const layout = {
       "feedback",
       "library",
       "author",
+      // Background synchronization owner (work_01m8na94cve8jartgs0mmscqwb).
+      "daemon",
       "registry",
       "platform",
       "audit",
@@ -33,6 +35,8 @@ export const layout = {
       "installed-skills",
       "machine-settings",
       "author",
+      // Background synchronization owner (work_01m8na94cve8jartgs0mmscqwb).
+      "daemon",
       "artifact",
       "auditing",
       "sources",
