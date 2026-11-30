@@ -8,6 +8,7 @@ export class DaemonServiceFailure extends Schema.TaggedError<
   reason: Schema.TaggedUnion({
     UnsupportedPlatform: { platform: Schema.String },
     ServiceFileNotOwned: { path: Schema.String },
+    ServiceInstalled: { path: Schema.String },
     PathUnsupported: { path: Schema.String },
     UnloadTimedOut: { target: Schema.String },
     LauncherMissing: { path: Schema.String },
@@ -37,6 +38,20 @@ export const daemonServiceFailure = (failure: DaemonServiceFailure) => {
           { code: reason.path },
         ],
         next: ["Uninstall it using its original SKIT home before installing another service."],
+      });
+    case "ServiceInstalled":
+      return describeFailure({
+        summary: [
+          "The daemon is installed as a service for this SKIT home, which starts it for you: ",
+          { code: reason.path },
+        ],
+        next: [
+          "Run ",
+          { code: "skit daemon status" },
+          " to inspect it, or ",
+          { code: "skit daemon uninstall" },
+          " to run it by hand.",
+        ],
       });
     case "PathUnsupported":
       return describeFailure({

@@ -1410,6 +1410,11 @@
           "valueName": "boolean",
           "description": "Emit structured JSON."
         },
+        "supervised": {
+          "type": "boolean",
+          "valueName": "boolean",
+          "description": "Set by the installed service when its supervisor starts the daemon."
+        },
         "home": {
           "type": "string",
           "valueName": "string",

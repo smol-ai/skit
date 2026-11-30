@@ -15,6 +15,17 @@ export interface DaemonServiceOptions {
 /** A selected home's marker prevents one fixed user service from replacing another home. */
 export const serviceHomeMarker = (home: string) =>
   `SKIT daemon home: ${Buffer.from(home).toString("base64")}`;
+/** `--supervised` tells the daemon its supervisor started it; a manual run defers to the service. */
+const daemonArguments = (options: DaemonServiceOptions) => [
+  options.node,
+  options.script,
+  "daemon",
+  "run",
+  "--home",
+  options.home,
+  "--json",
+  "--supervised",
+];
 const xml = (value: string) =>
   value.replace(
     /[&<>"'\r\n\t]/g,
@@ -42,7 +53,9 @@ export const launchAgent = (
 <!-- ${serviceHomeMarker(options.home)} -->
 <plist version="1.0"><dict>
   <key>Label</key><string>${launchAgentLabel}</string>
-  <key>ProgramArguments</key><array>${[options.node, options.script, "daemon", "run", "--home", options.home, "--json"].map((argument) => `<string>${xml(argument)}</string>`).join("")}</array>
+  <key>ProgramArguments</key><array>${daemonArguments(options)
+    .map((argument) => `<string>${xml(argument)}</string>`)
+    .join("")}</array>
   <key>WorkingDirectory</key><string>${xml(options.userHome)}</string>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(options.searchPath)}</string></dict>
   <key>RunAtLoad</key><true/>
@@ -59,7 +72,7 @@ Description=SKIT background synchronization
 
 [Service]
 Type=exec
-ExecStart=${[options.node, options.script, "daemon", "run", "--home", options.home, "--json"].map(unitArgument).join(" ")}
+ExecStart=${daemonArguments(options).map(unitArgument).join(" ")}
 WorkingDirectory=${options.userHome.replaceAll("%", "%%")}
 Environment=${unitValue(`PATH=${options.searchPath}`)}
 Restart=always

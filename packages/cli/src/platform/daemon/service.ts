@@ -26,6 +26,36 @@ const currentRuntime = (): DaemonServiceRuntime => ({
   searchPath: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
 });
 
+const serviceFile = (
+  platform: "darwin" | "linux",
+  roots: { readonly home: string; readonly userHome: string; readonly configHome: string },
+) =>
+  platform === "darwin"
+    ? {
+        supervisor: "launchd" as const,
+        path: join(roots.userHome, "Library/LaunchAgents", `${launchAgentLabel}.plist`),
+        marker: `<!-- ${serviceHomeMarker(roots.home)} -->`,
+      }
+    : {
+        supervisor: "systemd" as const,
+        path: join(roots.configHome, "systemd/user", systemdServiceName),
+        marker: `# ${serviceHomeMarker(roots.home)}`,
+      };
+
+/** The service definition installed for the selected home, if any. Its supervisor starts the daemon. */
+export const installedDaemonService = Effect.fn("CLI.daemonService.installed")(function* (
+  platform: string = process.platform,
+) {
+  if (platform !== "darwin" && platform !== "linux") return undefined;
+  const { skitHome: home, userHome, configHome } = yield* SkitConfiguration;
+  const fs = yield* FileSystem.FileSystem;
+  const { path, marker } = serviceFile(platform, { home, userHome, configHome });
+  const existing = yield* fs
+    .readFileString(path)
+    .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined));
+  return existing?.split("\n").includes(marker) ? path : undefined;
+});
+
 /** Owns the service file, selected home, supervisor ordering and command failure handling. */
 export const manageDaemonService = Effect.fn("CLI.daemonService")(function* (
   action: "install" | "uninstall",
@@ -39,18 +69,14 @@ export const manageDaemonService = Effect.fn("CLI.daemonService")(function* (
   const { skitHome: home, userHome, configHome } = yield* SkitConfiguration;
   const fs = yield* FileSystem.FileSystem;
   const processRunner = yield* SourceProcess;
-  const supervisor = runtime.platform === "darwin" ? ("launchd" as const) : ("systemd" as const);
-  const path =
-    supervisor === "launchd"
-      ? join(userHome, "Library/LaunchAgents", `${launchAgentLabel}.plist`)
-      : join(configHome, "systemd/user", systemdServiceName);
+  const { supervisor, path, marker } = serviceFile(runtime.platform, {
+    home,
+    userHome,
+    configHome,
+  });
   const existing = yield* fs
     .readFileString(path)
     .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)));
-  const marker =
-    supervisor === "launchd"
-      ? `<!-- ${serviceHomeMarker(home)} -->`
-      : `# ${serviceHomeMarker(home)}`;
   if (existing !== undefined && !existing.split("\n").includes(marker))
     return yield* new DaemonServiceFailure({ reason: { _tag: "ServiceFileNotOwned", path } });
   // Neither a plist nor a unit file can carry every control character in a path.

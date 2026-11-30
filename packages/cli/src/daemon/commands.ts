@@ -1,4 +1,5 @@
-import { manageDaemonService } from "../platform/daemon/service.js";
+import { installedDaemonService, manageDaemonService } from "../platform/daemon/service.js";
+import { DaemonServiceFailure } from "../platform/daemon/failures.js";
 import { Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as Daemon from "@smolai/skit-core/daemon";
@@ -17,14 +18,29 @@ import { authorLayer, configurationLayer } from "../application.js";
 import { registryHttpLayer } from "../registry/registry-http.js";
 import { daemonAdapters } from "./adapters.js";
 
-const run = defineCommand("run", { json: jsonFlag }, () =>
-  Effect.gen(function* () {
-    const { skitHome: home, userHome } = yield* SkitConfiguration;
-    const renderer = yield* Renderer;
-    return yield* Daemon.run({ home, userHome }, daemonAdapters(home), (event) =>
-      renderer.result(result("daemonEvent", event), { jsonLines: true }),
-    );
-  }),
+const run = defineCommand(
+  "run",
+  {
+    json: jsonFlag,
+    supervised: Flag.Boolean("supervised").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Set by the installed service when its supervisor starts the daemon."),
+    ),
+  },
+  ({ supervised }) =>
+    Effect.gen(function* () {
+      // An installed service owns this home's daemon; only its supervisor starts it.
+      if (!supervised) {
+        const path = yield* installedDaemonService();
+        if (path !== undefined)
+          return yield* new DaemonServiceFailure({ reason: { _tag: "ServiceInstalled", path } });
+      }
+      const { skitHome: home, userHome } = yield* SkitConfiguration;
+      const renderer = yield* Renderer;
+      return yield* Daemon.run({ home, userHome }, daemonAdapters(home), (event) =>
+        renderer.result(result("daemonEvent", event), { jsonLines: true }),
+      );
+    }),
 ).pipe(
   Command.withDescription("Keep connected Author Workspaces and the Library synchronized."),
   Command.annotate(CommandMetadata, {
