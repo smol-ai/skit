@@ -241,24 +241,37 @@ for (const action of ["install", "uninstall"] as const) {
             const cases =
               action === "install"
                 ? ([
-                    ["installed", "Installed background service (launchd)"],
-                    ["planned", "Planned background service installation (dry run, launchd)"],
+                    ["installed", "Installed background service", null],
+                    [
+                      "planned",
+                      "Planned background service installation (dry run)",
+                      "# SKIT daemon home: L3NraXQ=\n[Unit]\n",
+                    ],
                   ] as const)
                 : ([
-                    ["uninstalled", "Removed background service (launchd)"],
-                    ["absent", "No background service is installed at /service"],
-                    ["planned", "Planned background service removal (dry run, launchd)"],
+                    ["uninstalled", "Removed background service", null],
+                    ["absent", "No background service is installed", null],
+                    ["planned", "Planned background service removal (dry run)", null],
                   ] as const);
-            for (const [status, expected] of cases) {
+            for (const [status, expected, content] of cases) {
               const value = result("daemonService", {
                 action,
                 status,
                 supervisor: "launchd",
                 path: "/service",
                 home: "/skit",
-                content: null,
+                content,
               });
-              expect(renderContract(value, defaultTerminalEnvironment)).toContain(expected);
+              const rendered = renderContract(value, defaultTerminalEnvironment);
+              expect(rendered).toContain(expected);
+              expect(rendered).toContain("macOS (launchd)");
+              expect(rendered).toContain("/service");
+              expect(rendered).toContain("/skit");
+              if (content) {
+                expect(rendered).toContain("Pass --json to inspect the full service file.");
+                expect(rendered).not.toContain("L3NraXQ=");
+                expect(rendered).not.toContain("[Unit]");
+              }
             }
           },
         );

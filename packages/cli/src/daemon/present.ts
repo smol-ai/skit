@@ -127,16 +127,36 @@ export const presentDaemonEvent = (event: DaemonEvent): readonly Block[] => [
 
 export const presentDaemonService = (data: DaemonServiceResult): readonly Block[] => [
   Block.Status({
-    tone: "info",
+    tone: data.status === "installed" || data.status === "uninstalled" ? "ok" : "info",
     text: [
       data.status === "installed"
-        ? `Installed background service (${data.supervisor}): ${data.path}`
+        ? "Installed background service"
         : data.status === "uninstalled"
-          ? `Removed background service (${data.supervisor}): ${data.path}`
+          ? "Removed background service"
           : data.status === "absent"
-            ? `No background service is installed at ${data.path}.`
-            : `Planned background service ${data.action === "install" ? "installation" : "removal"} (dry run, ${data.supervisor}): ${data.path}`,
+            ? "No background service is installed"
+            : `Planned background service ${data.action === "install" ? "installation" : "removal"} (dry run)`,
     ],
   }),
-  ...(data.content ? [Block.Verbatim({ text: data.content })] : []),
+  Block.Fields({
+    rows: [
+      {
+        label: "Service",
+        value: [data.supervisor === "launchd" ? "macOS (launchd)" : "Linux (systemd)"],
+      },
+      { label: "File", value: [{ path: data.path }] },
+      { label: "SKIT home", value: [{ path: data.home }] },
+    ],
+  }),
+  ...(data.status === "planned"
+    ? [
+        Block.Note({
+          text: [
+            data.content
+              ? "No files were written and no service was changed. Pass --json to inspect the full service file."
+              : "No files were removed and no service was changed.",
+          ],
+        }),
+      ]
+    : []),
 ];
