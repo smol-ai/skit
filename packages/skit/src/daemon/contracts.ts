@@ -18,12 +18,11 @@ export const WorkerState = Schema.Literals([
   "stopped",
 ]);
 export type WorkerState = typeof WorkerState.Type;
-export const WorkerStatus = Schema.Struct({
+const WorkerStatus = Schema.Struct({
   state: WorkerState,
   reason: Schema.NullOr(Schema.String),
   last_sync_at: Schema.NullOr(Schema.String),
 });
-export type WorkerStatus = typeof WorkerStatus.Type;
 export const WorkspaceStatus = Schema.Struct({
   workspace_id: Schema.String,
   root: Schema.String,

@@ -6,7 +6,7 @@ import { SystemMap, type PersistedStore } from "./data.ts";
 import { CompilerEnvironment } from "./effect-graph/src/indexer/compiler-environment.ts";
 import { compilerEnvironmentIssue } from "./effect-graph/src/indexer/compiler-filesystem.ts";
 
-export const sourceFingerprint = (sources: readonly { path: string; text: string }[]) =>
+const sourceFingerprint = (sources: readonly { path: string; text: string }[]) =>
   createHash("sha256")
     .update(JSON.stringify([...sources].sort((a, b) => a.path.localeCompare(b.path))))
     .digest("hex");

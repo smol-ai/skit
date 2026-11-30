@@ -12,14 +12,7 @@ import { superviseWorkspace } from "./workspace.js";
 import { syncLibrary, type LibraryConnection } from "./library.js";
 import { failureReason, failureState, retryDelay } from "./retry.js";
 export { status } from "./status.js";
-export {
-  DaemonAlreadyRunning,
-  DaemonEvent,
-  DaemonStatus,
-  DaemonRuntime,
-  WorkspaceStatus,
-} from "./contracts.js";
-export { FileLockFailed } from "../platform/file-lock.js";
+export { DaemonAlreadyRunning, DaemonEvent, DaemonStatus } from "./contracts.js";
 
 /** Owns leadership, child scopes, discovery and status. Adapters supply protocol and credentials. */
 export const run = Effect.fn("Daemon.run")(function* <
