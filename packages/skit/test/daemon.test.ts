@@ -23,9 +23,9 @@ const noLibrary: Effect.Effect<LibraryConnection<never>, { readonly _tag: string
 });
 
 describe("skit daemon run", () => {
-  describe("Leadership, discovery and status", () => {
+  describe("Running one daemon and finding workspaces", () => {
     it.effect(
-      "leader excludes another daemon, reports real lock liveness and releases on interruption",
+      "Only one daemon runs for a SKIT home, and stopping it allows another to start.",
       () =>
         Effect.gen(function* () {
           const f = yield* daemonFixture;
@@ -63,45 +63,47 @@ describe("skit daemon run", () => {
         }).pipe(Effect.scoped, Effect.provide(skitLayer)),
     );
 
-    it.effect("discovery attaches a newly connected workspace and removes a deleted root", () =>
-      Effect.gen(function* () {
-        const f = yield* daemonFixture;
-        const registry = yield* daemonRegistry;
-        yield* Effect.gen(function* () {
-          const events = yield* Queue.unbounded<Daemon.DaemonEvent>();
-          const fiber = yield* Daemon.run(
-            { home: f.home, userHome: f.directory },
-            {
-              author: registry.registry,
-              credentials: () => Effect.succeed("local"),
-              library: noLibrary,
-            },
-            (event) => Queue.offer(events, event).pipe(Effect.asVoid),
-          ).pipe(Effect.forkScoped);
-          let event = yield* Queue.take(events);
-          while (event.event !== "runtime" || event.status.state !== "auth_required")
+    it.effect(
+      "The daemon starts syncing newly connected workspaces and stops watching deleted folders.",
+      () =>
+        Effect.gen(function* () {
+          const f = yield* daemonFixture;
+          const registry = yield* daemonRegistry;
+          yield* Effect.gen(function* () {
+            const events = yield* Queue.unbounded<Daemon.DaemonEvent>();
+            const fiber = yield* Daemon.run(
+              { home: f.home, userHome: f.directory },
+              {
+                author: registry.registry,
+                credentials: () => Effect.succeed("local"),
+                library: noLibrary,
+              },
+              (event) => Queue.offer(events, event).pipe(Effect.asVoid),
+            ).pipe(Effect.forkScoped);
+            let event = yield* Queue.take(events);
+            while (event.event !== "runtime" || event.status.state !== "auth_required")
+              event = yield* Queue.take(events);
+            yield* initializeAuthorWorkspace(f.root, f.home);
+            yield* syncAuthorWorkspace(
+              f.root,
+              { home: f.home, apply: true, to: "someone/sample", visibility: "private" },
+              registry.registry,
+            );
+            yield* TestClock.adjust("60 seconds");
             event = yield* Queue.take(events);
-          yield* initializeAuthorWorkspace(f.root, f.home);
-          yield* syncAuthorWorkspace(
-            f.root,
-            { home: f.home, apply: true, to: "someone/sample", visibility: "private" },
-            registry.registry,
-          );
-          yield* TestClock.adjust("60 seconds");
-          event = yield* Queue.take(events);
-          while (event.event !== "workspace") event = yield* Queue.take(events);
-          assert.strictEqual(event.status.root, f.root);
-          yield* f.fs.remove(f.root, { recursive: true });
-          yield* TestClock.adjust("60 seconds");
-          event = yield* Queue.take(events);
-          while (event.event !== "workspace_removed") event = yield* Queue.take(events);
-          assert.deepStrictEqual((yield* Daemon.status(f.home)).workspaces, []);
-          yield* Fiber.interrupt(fiber);
-        }).pipe(Effect.provide(f.layer));
-      }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+            while (event.event !== "workspace") event = yield* Queue.take(events);
+            assert.strictEqual(event.status.root, f.root);
+            yield* f.fs.remove(f.root, { recursive: true });
+            yield* TestClock.adjust("60 seconds");
+            event = yield* Queue.take(events);
+            while (event.event !== "workspace_removed") event = yield* Queue.take(events);
+            assert.deepStrictEqual((yield* Daemon.status(f.home)).workspaces, []);
+            yield* Fiber.interrupt(fiber);
+          }).pipe(Effect.provide(f.layer));
+        }).pipe(Effect.scoped, Effect.provide(skitLayer)),
     );
 
-    it.effect("discovery resumes paused workspace sync when local credentials change", () =>
+    it.effect("Workspace sync resumes after the saved login changes.", () =>
       Effect.gen(function* () {
         const f = yield* daemonFixture;
         const registry = yield* daemonRegistry;
@@ -150,7 +152,7 @@ describe("skit daemon run", () => {
     );
 
     it.effect(
-      "discovery surfaces missing scope even without workspaces and waits for credential change",
+      "The daemon reports missing permission even before any workspace is connected, and resumes after login changes.",
       () =>
         Effect.gen(function* () {
           const f = yield* daemonFixture;
@@ -193,7 +195,7 @@ describe("skit daemon run", () => {
     );
 
     it.effect(
-      "discovery pulls an unseen remote SKIT into its host namespace and starts its worker after a long pull without a wall-clock cancellation",
+      "The daemon downloads missing SKITs into folders named for their Registry and owner, and allows large downloads to finish.",
       () =>
         Effect.gen(function* () {
           const source = yield* daemonFixture;
@@ -263,54 +265,52 @@ describe("skit daemon run", () => {
         }).pipe(Effect.scoped, Effect.provide(skitLayer)),
     );
 
-    it.effect(
-      "stale status payloads are ignored and their actual database keys are cleaned at startup",
-      () =>
-        Effect.gen(function* () {
-          const f = yield* daemonFixture;
-          const registry = yield* daemonRegistry;
-          yield* Effect.gen(function* () {
-            yield* prepareLibraryDatabase(f.home, true);
-            yield* withLibraryDatabase(
-              libraryDatabasePath(f.home),
-              Effect.gen(function* () {
-                const sql = yield* SqlClient.SqlClient;
-                yield* sql`INSERT INTO daemon_runtime VALUES (1,'not json')`;
-                yield* sql`INSERT INTO daemon_workspaces VALUES ('stale','{"old_shape":true}')`;
-              }),
-            );
-            const before = yield* Daemon.status(f.home);
-            assert.isNull(before.runtime);
-            assert.deepStrictEqual(before.workspaces, []);
-            const events = yield* Queue.unbounded<Daemon.DaemonEvent>();
-            const fiber = yield* Daemon.run(
-              { home: f.home, userHome: f.directory },
-              {
-                author: registry.registry,
-                credentials: () => Effect.succeed("local"),
-                library: noLibrary,
-              },
-              (event) => Queue.offer(events, event).pipe(Effect.asVoid),
-            ).pipe(Effect.forkScoped);
-            let event = yield* Queue.take(events);
-            while (event.event !== "workspace_removed") event = yield* Queue.take(events);
-            assert.strictEqual(event.workspace_id, "stale");
-            const rows = yield* withLibraryDatabase(
-              libraryDatabasePath(f.home),
-              Effect.gen(function* () {
-                const sql = yield* SqlClient.SqlClient;
-                return yield* sql`SELECT workspace_id FROM daemon_workspaces`;
-              }),
-              true,
-            );
-            assert.deepStrictEqual(rows, []);
-            assert.isNotNull((yield* Daemon.status(f.home)).runtime);
-            yield* Fiber.interrupt(fiber);
-          }).pipe(Effect.provide(f.layer));
-        }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+    it.effect("Old or unreadable status records do not prevent the daemon from starting.", () =>
+      Effect.gen(function* () {
+        const f = yield* daemonFixture;
+        const registry = yield* daemonRegistry;
+        yield* Effect.gen(function* () {
+          yield* prepareLibraryDatabase(f.home, true);
+          yield* withLibraryDatabase(
+            libraryDatabasePath(f.home),
+            Effect.gen(function* () {
+              const sql = yield* SqlClient.SqlClient;
+              yield* sql`INSERT INTO daemon_runtime VALUES (1,'not json')`;
+              yield* sql`INSERT INTO daemon_workspaces VALUES ('stale','{"old_shape":true}')`;
+            }),
+          );
+          const before = yield* Daemon.status(f.home);
+          assert.isNull(before.runtime);
+          assert.deepStrictEqual(before.workspaces, []);
+          const events = yield* Queue.unbounded<Daemon.DaemonEvent>();
+          const fiber = yield* Daemon.run(
+            { home: f.home, userHome: f.directory },
+            {
+              author: registry.registry,
+              credentials: () => Effect.succeed("local"),
+              library: noLibrary,
+            },
+            (event) => Queue.offer(events, event).pipe(Effect.asVoid),
+          ).pipe(Effect.forkScoped);
+          let event = yield* Queue.take(events);
+          while (event.event !== "workspace_removed") event = yield* Queue.take(events);
+          assert.strictEqual(event.workspace_id, "stale");
+          const rows = yield* withLibraryDatabase(
+            libraryDatabasePath(f.home),
+            Effect.gen(function* () {
+              const sql = yield* SqlClient.SqlClient;
+              return yield* sql`SELECT workspace_id FROM daemon_workspaces`;
+            }),
+            true,
+          );
+          assert.deepStrictEqual(rows, []);
+          assert.isNotNull((yield* Daemon.status(f.home)).runtime);
+          yield* Fiber.interrupt(fiber);
+        }).pipe(Effect.provide(f.layer));
+      }).pipe(Effect.scoped, Effect.provide(skitLayer)),
     );
 
-    it.effect("a brief status-probe lock does not prevent daemon startup", () =>
+    it.effect("Checking daemon status while it starts does not prevent startup.", () =>
       Effect.gen(function* () {
         const f = yield* daemonFixture;
         const registry = yield* daemonRegistry;
@@ -349,7 +349,7 @@ describe("skit daemon run", () => {
     );
 
     it.effect(
-      "discovery errors back off while credential changes still resume the paused Library",
+      "The daemon waits longer between failed workspace checks, while Library sync can still resume after login changes.",
       () =>
         Effect.gen(function* () {
           const f = yield* daemonFixture;
@@ -413,55 +413,57 @@ describe("skit daemon run", () => {
         }).pipe(Effect.scoped, Effect.provide(skitLayer)),
     );
 
-    it.effect("a workspace whose metadata cannot be read keeps its status row and worker", () =>
-      Effect.gen(function* () {
-        const f = yield* daemonFixture;
-        const registry = yield* daemonRegistry;
-        yield* Effect.gen(function* () {
-          yield* initializeAuthorWorkspace(f.root, f.home);
-          yield* syncAuthorWorkspace(
-            f.root,
-            { home: f.home, apply: true, to: "someone/sample", visibility: "private" },
-            registry.registry,
-          );
-          const metadata = join(f.root, ".skit/workspace.json");
-          const saved = yield* f.fs.readFileString(metadata);
-          const events = yield* Queue.unbounded<Daemon.DaemonEvent>();
-          const fiber = yield* Daemon.run(
-            { home: f.home, userHome: f.directory },
-            {
-              author: registry.registry,
-              credentials: () => Effect.succeed("local"),
-              library: noLibrary,
-            },
-            (event) => Queue.offer(events, event).pipe(Effect.asVoid),
-          ).pipe(Effect.forkScoped);
-          const seen: Daemon.DaemonEvent[] = [];
-          const until = (state: string) =>
-            Effect.gen(function* () {
-              for (;;) {
-                const event = yield* Queue.take(events);
-                seen.push(event);
-                if (event.event === "workspace" && event.status.state === state)
-                  return event.status;
-              }
-            });
-          yield* until("idle");
-          yield* f.fs.writeFileString(metadata, "{");
-          yield* TestClock.adjust("30 seconds");
-          assert.strictEqual((yield* until("retrying")).reason, "AuthorWorkspaceMetadataInvalid");
-          // Two discovery passes see the unreadable root.
-          yield* TestClock.adjust("2 minutes");
-          yield* f.fs.writeFileString(metadata, saved);
-          yield* TestClock.adjust("2 minutes");
-          yield* until("idle");
-          assert.isFalse(seen.some((event) => event.event === "workspace_removed"));
-          yield* Fiber.interrupt(fiber);
-        }).pipe(Effect.provide(f.layer));
-      }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+    it.effect(
+      "A workspace with unreadable settings stays listed and continues to be checked.",
+      () =>
+        Effect.gen(function* () {
+          const f = yield* daemonFixture;
+          const registry = yield* daemonRegistry;
+          yield* Effect.gen(function* () {
+            yield* initializeAuthorWorkspace(f.root, f.home);
+            yield* syncAuthorWorkspace(
+              f.root,
+              { home: f.home, apply: true, to: "someone/sample", visibility: "private" },
+              registry.registry,
+            );
+            const metadata = join(f.root, ".skit/workspace.json");
+            const saved = yield* f.fs.readFileString(metadata);
+            const events = yield* Queue.unbounded<Daemon.DaemonEvent>();
+            const fiber = yield* Daemon.run(
+              { home: f.home, userHome: f.directory },
+              {
+                author: registry.registry,
+                credentials: () => Effect.succeed("local"),
+                library: noLibrary,
+              },
+              (event) => Queue.offer(events, event).pipe(Effect.asVoid),
+            ).pipe(Effect.forkScoped);
+            const seen: Daemon.DaemonEvent[] = [];
+            const until = (state: string) =>
+              Effect.gen(function* () {
+                for (;;) {
+                  const event = yield* Queue.take(events);
+                  seen.push(event);
+                  if (event.event === "workspace" && event.status.state === state)
+                    return event.status;
+                }
+              });
+            yield* until("idle");
+            yield* f.fs.writeFileString(metadata, "{");
+            yield* TestClock.adjust("30 seconds");
+            assert.strictEqual((yield* until("retrying")).reason, "AuthorWorkspaceMetadataInvalid");
+            // Two discovery passes see the unreadable root.
+            yield* TestClock.adjust("2 minutes");
+            yield* f.fs.writeFileString(metadata, saved);
+            yield* TestClock.adjust("2 minutes");
+            yield* until("idle");
+            assert.isFalse(seen.some((event) => event.event === "workspace_removed"));
+            yield* Fiber.interrupt(fiber);
+          }).pipe(Effect.provide(f.layer));
+        }).pipe(Effect.scoped, Effect.provide(skitLayer)),
     );
 
-    it.effect("a workspace that is unreadable at startup is shown with its reason", () =>
+    it.effect("The daemon explains why a workspace could not be read at startup.", () =>
       Effect.gen(function* () {
         const f = yield* daemonFixture;
         const registry = yield* daemonRegistry;

@@ -24,7 +24,7 @@ const run = defineCommand(
     json: jsonFlag,
     supervised: Flag.Boolean("supervised").pipe(
       Flag.withDefault(false),
-      Flag.withDescription("Set by the installed service when its supervisor starts the daemon."),
+      Flag.withDescription("Set automatically when the background service starts the daemon."),
     ),
   },
   ({ supervised }) =>
@@ -68,7 +68,9 @@ const status = defineCommand("status", { json: jsonFlag }, () =>
     yield* renderer.result(result("daemonStatus", yield* Daemon.status(skitHome)));
   }),
 ).pipe(
-  Command.withDescription("Show daemon liveness and saved workspace sync status."),
+  Command.withDescription(
+    "Show whether the daemon is running and whether each workspace is synced.",
+  ),
   Command.annotate(CommandMetadata, {
     stability: "experimental",
     interactive: false,
@@ -84,7 +86,7 @@ const serviceCommand = (action: "install" | "uninstall") =>
       dryRun: Flag.Boolean("dry-run").pipe(
         Flag.withDefault(false),
         Flag.withDescription(
-          "Preview service changes without writing files or invoking the supervisor.",
+          "Preview background service changes without writing files or starting or stopping the daemon.",
         ),
       ),
     },
@@ -98,8 +100,8 @@ const serviceCommand = (action: "install" | "uninstall") =>
   ).pipe(
     Command.withDescription(
       action === "install"
-        ? "Install and start the daemon's user service."
-        : "Stop and remove the daemon's user service.",
+        ? "Install and start background sync for your account."
+        : "Stop background sync and remove its background service.",
     ),
     Command.annotate(CommandMetadata, {
       stability: "experimental",
@@ -132,7 +134,7 @@ const serviceCommand = (action: "install" | "uninstall") =>
 
 export const daemonCliCommand = Command.make("daemon").pipe(
   withSharedFlags({ home: homeFlag }),
-  Command.withDescription("Run and inspect background synchronization."),
+  Command.withDescription("Run background sync and check its progress."),
   Command.withSubcommands([run, status, serviceCommand("install"), serviceCommand("uninstall")]),
   Command.provide((input) => configurationLayer(input)),
 );

@@ -29,26 +29,28 @@ export const daemonServiceFailure = (failure: DaemonServiceFailure) => {
         summary: [
           `Daemon installation is supported on macOS and Linux (current platform: ${reason.platform}).`,
         ],
-        next: ["Use skit daemon run for foreground synchronization."],
+        next: ["Use skit daemon run to sync while this terminal is open."],
       });
     case "ServiceFileNotOwned":
       return describeFailure({
         summary: [
-          "The service file belongs to another SKIT home or was not created by SKIT: ",
+          "The background service settings belong to another SKIT home or were not created by SKIT: ",
           { code: reason.path },
         ],
-        next: ["Uninstall it using its original SKIT home before installing another service."],
+        next: [
+          "Remove the background service using its original SKIT home before installing it here.",
+        ],
       });
     case "ServiceInstalled":
       return describeFailure({
         summary: [
-          "The daemon is installed as a service for this SKIT home, which starts it for you: ",
+          "A background service already starts the daemon for this SKIT home: ",
           { code: reason.path },
         ],
         next: [
           "Run ",
           { code: "skit daemon status" },
-          " to inspect it, or ",
+          " to check it, or ",
           { code: "skit daemon uninstall" },
           " to run it by hand.",
         ],
@@ -56,30 +58,33 @@ export const daemonServiceFailure = (failure: DaemonServiceFailure) => {
     case "PathUnsupported":
       return describeFailure({
         summary: [
-          "A service definition cannot hold a path containing control characters: ",
+          "A background service cannot use a path containing line breaks or other control characters: ",
           { code: JSON.stringify(reason.path) },
         ],
-        next: ["Use skit daemon run for foreground synchronization."],
+        next: ["Use skit daemon run to sync while this terminal is open."],
       });
     case "UnloadTimedOut":
       return describeFailure({
-        summary: ["The service did not finish unloading: ", { code: reason.target }],
+        summary: ["The background service did not finish stopping: ", { code: reason.target }],
         next: ["Wait for the existing daemon to stop, then retry."],
       });
     case "LauncherMissing":
       return describeFailure({
-        summary: ["The daemon launcher does not exist: ", { code: reason.path }],
+        summary: [
+          "The program needed to start the daemon could not be found: ",
+          { code: reason.path },
+        ],
         next: ["Reinstall SKIT, then retry daemon install."],
       });
     case "CommandFailed":
       return describeFailure({
         summary: [
-          "The service supervisor command failed: ",
+          "The system could not change the background service: ",
           { code: [reason.command, ...reason.args].join(" ") },
         ],
         next: [
           reason.stderr || `Exit code ${reason.exitCode}.`,
-          " Retry the daemon command after correcting the supervisor error.",
+          " Correct the error, then retry the daemon command.",
         ],
       });
   }

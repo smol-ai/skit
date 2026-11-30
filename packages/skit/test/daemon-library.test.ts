@@ -23,7 +23,7 @@ const initial: DaemonRuntime = {
 
 describe("skit daemon run", () => {
   describe("Keeping the Library synced", () => {
-    it.effect("Library conflict pauses apply until the local revision changes", () =>
+    it.effect("A Library conflict pauses automatic sync until the saved Library changes.", () =>
       Effect.gen(function* () {
         const f = yield* daemonFixture;
         yield* Effect.gen(function* () {
@@ -77,7 +77,7 @@ describe("skit daemon run", () => {
       }).pipe(Effect.scoped, Effect.provide(skitLayer)),
     );
 
-    it.effect("Library auth pause makes no network calls until credentials change", () =>
+    it.effect("A sign-in problem pauses Library requests until the saved login changes.", () =>
       Effect.gen(function* () {
         const f = yield* daemonFixture;
         yield* Effect.gen(function* () {
@@ -107,129 +107,131 @@ describe("skit daemon run", () => {
       }).pipe(Effect.scoped, Effect.provide(skitLayer)),
     );
 
-    it.effect(
-      "a changed remote head resumes Library sync while an unchanged head stays paused",
-      () =>
-        Effect.gen(function* () {
-          const f = yield* daemonFixture;
-          yield* Effect.gen(function* () {
-            const library = yield* Library.Service;
-            const calls = yield* Ref.make(0);
-            const head = yield* Ref.make<string | null>(null);
-            const events = yield* Queue.unbounded<DaemonRuntime>();
-            const changed = yield* Queue.sliding<void>(1);
-            const emptyManifest = currentLibraryManifest({
-              collections: [],
-              skills: [],
-              collection_versions: [],
-              imports: [],
-              enabled: [],
-              snapshot_digests: [],
-            });
-            // The real transport owns manifest validation. This test changes only the head identity;
-            // Library.sync is replaced below, so no fabricated manifest enters the Library owner.
-            const connection: LibraryConnection<never> = {
-              origin: "https://registry.example",
-              transport: {
-                read: Ref.get(head).pipe(
-                  Effect.map((id) =>
-                    id === null
-                      ? null
-                      : { library_id: "library", revision_id: id, manifest: emptyManifest },
-                  ),
+    it.effect("A Library conflict is checked again when the Registry Library changes.", () =>
+      Effect.gen(function* () {
+        const f = yield* daemonFixture;
+        yield* Effect.gen(function* () {
+          const library = yield* Library.Service;
+          const calls = yield* Ref.make(0);
+          const head = yield* Ref.make<string | null>(null);
+          const events = yield* Queue.unbounded<DaemonRuntime>();
+          const changed = yield* Queue.sliding<void>(1);
+          const emptyManifest = currentLibraryManifest({
+            collections: [],
+            skills: [],
+            collection_versions: [],
+            imports: [],
+            enabled: [],
+            snapshot_digests: [],
+          });
+          // The real transport owns manifest validation. This test changes only the head identity;
+          // Library.sync is replaced below, so no fabricated manifest enters the Library owner.
+          const connection: LibraryConnection<never> = {
+            origin: "https://registry.example",
+            transport: {
+              read: Ref.get(head).pipe(
+                Effect.map((id) =>
+                  id === null
+                    ? null
+                    : { library_id: "library", revision_id: id, manifest: emptyManifest },
                 ),
-                upload: () => Effect.void,
-                write: () => Effect.die("Unexpected write"),
-                download: () => Effect.die("Unexpected download"),
-              },
-            };
-            const fiber = yield* syncLibrary(
-              Effect.succeed(connection),
-              Effect.succeed("credential"),
-              changed,
-              initial,
-              (status) => Queue.offer(events, status).pipe(Effect.asVoid),
-            ).pipe(
-              Effect.provideService(Library.Service, {
-                ...library,
-                sync: () =>
-                  Effect.gen(function* () {
-                    yield* Ref.update(calls, (n) => n + 1);
-                    return (yield* Ref.get(head)) === null
-                      ? {
-                          status: "conflicted" as const,
-                          conflicts: ["skill"],
-                          conflict_details: [],
-                        }
-                      : { status: "clean" as const, changed: false };
-                  }),
-              }),
-              Effect.forkScoped,
-            );
-            assert.strictEqual((yield* Queue.take(events)).state, "conflicted");
-            yield* TestClock.adjust("3 minutes");
-            assert.strictEqual(yield* Ref.get(calls), 1);
-            yield* Ref.set(head, "new-head");
-            yield* Queue.offer(changed, undefined);
-            assert.strictEqual((yield* Queue.take(events)).state, "idle");
-            assert.strictEqual(yield* Ref.get(calls), 2);
-            yield* Fiber.interrupt(fiber);
-          }).pipe(Effect.provide(f.layer));
-        }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+              ),
+              upload: () => Effect.void,
+              write: () => Effect.die("Unexpected write"),
+              download: () => Effect.die("Unexpected download"),
+            },
+          };
+          const fiber = yield* syncLibrary(
+            Effect.succeed(connection),
+            Effect.succeed("credential"),
+            changed,
+            initial,
+            (status) => Queue.offer(events, status).pipe(Effect.asVoid),
+          ).pipe(
+            Effect.provideService(Library.Service, {
+              ...library,
+              sync: () =>
+                Effect.gen(function* () {
+                  yield* Ref.update(calls, (n) => n + 1);
+                  return (yield* Ref.get(head)) === null
+                    ? {
+                        status: "conflicted" as const,
+                        conflicts: ["skill"],
+                        conflict_details: [],
+                      }
+                    : { status: "clean" as const, changed: false };
+                }),
+            }),
+            Effect.forkScoped,
+          );
+          assert.strictEqual((yield* Queue.take(events)).state, "conflicted");
+          yield* TestClock.adjust("3 minutes");
+          assert.strictEqual(yield* Ref.get(calls), 1);
+          yield* Ref.set(head, "new-head");
+          yield* Queue.offer(changed, undefined);
+          assert.strictEqual((yield* Queue.take(events)).state, "idle");
+          assert.strictEqual(yield* Ref.get(calls), 2);
+          yield* Fiber.interrupt(fiber);
+        }).pipe(Effect.provide(f.layer));
+      }).pipe(Effect.scoped, Effect.provide(skitLayer)),
     );
 
     for (const status of ["local_bytes_changed", "resolution_invalid"] as const) {
-      it.effect(`Library ${status} retries promptly instead of waiting for the idle poll`, () =>
-        Effect.gen(function* () {
-          const f = yield* daemonFixture;
-          yield* Effect.gen(function* () {
-            const library = yield* Library.Service;
-            const calls = yield* Ref.make(0);
-            const events = yield* Queue.unbounded<DaemonRuntime>();
-            const changed = yield* Queue.sliding<void>(1);
-            const connection: LibraryConnection = {
-              origin: "https://registry.example",
-              transport: {
-                read: Effect.succeed(null),
-                upload: () => Effect.void,
-                write: () => Effect.die("Unexpected write"),
-                download: () => Effect.die("Unexpected download"),
-              },
-            };
-            const fiber = yield* syncLibrary(
-              Effect.succeed(connection),
-              Effect.succeed("credential"),
-              changed,
-              initial,
-              (value) => Queue.offer(events, value).pipe(Effect.asVoid),
-            ).pipe(
-              Effect.provideService(Library.Service, {
-                ...library,
-                sync: () =>
-                  Effect.gen(function* () {
-                    yield* Ref.update(calls, (n) => n + 1);
-                    if ((yield* Ref.get(calls)) > 1)
-                      return { status: "clean" as const, changed: false };
-                    return status === "local_bytes_changed"
-                      ? { status, hash: Hash.make("sha256:" + "a".repeat(64)) }
-                      : { status };
-                  }),
-              }),
-              Effect.forkScoped,
-            );
-            assert.strictEqual((yield* Queue.take(events)).state, "retrying");
-            yield* TestClock.adjust("1 second");
-            assert.strictEqual(yield* Ref.get(calls), 1);
-            yield* TestClock.adjust("2 seconds");
-            assert.strictEqual((yield* Queue.take(events)).state, "idle");
-            assert.strictEqual(yield* Ref.get(calls), 2);
-            yield* Fiber.interrupt(fiber);
-          }).pipe(Effect.provide(f.layer));
-        }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+      it.effect(
+        status === "local_bytes_changed"
+          ? "The daemon retries when files change during Library sync."
+          : "The daemon retries when conflict choices need review.",
+        () =>
+          Effect.gen(function* () {
+            const f = yield* daemonFixture;
+            yield* Effect.gen(function* () {
+              const library = yield* Library.Service;
+              const calls = yield* Ref.make(0);
+              const events = yield* Queue.unbounded<DaemonRuntime>();
+              const changed = yield* Queue.sliding<void>(1);
+              const connection: LibraryConnection = {
+                origin: "https://registry.example",
+                transport: {
+                  read: Effect.succeed(null),
+                  upload: () => Effect.void,
+                  write: () => Effect.die("Unexpected write"),
+                  download: () => Effect.die("Unexpected download"),
+                },
+              };
+              const fiber = yield* syncLibrary(
+                Effect.succeed(connection),
+                Effect.succeed("credential"),
+                changed,
+                initial,
+                (value) => Queue.offer(events, value).pipe(Effect.asVoid),
+              ).pipe(
+                Effect.provideService(Library.Service, {
+                  ...library,
+                  sync: () =>
+                    Effect.gen(function* () {
+                      yield* Ref.update(calls, (n) => n + 1);
+                      if ((yield* Ref.get(calls)) > 1)
+                        return { status: "clean" as const, changed: false };
+                      return status === "local_bytes_changed"
+                        ? { status, hash: Hash.make("sha256:" + "a".repeat(64)) }
+                        : { status };
+                    }),
+                }),
+                Effect.forkScoped,
+              );
+              assert.strictEqual((yield* Queue.take(events)).state, "retrying");
+              yield* TestClock.adjust("1 second");
+              assert.strictEqual(yield* Ref.get(calls), 1);
+              yield* TestClock.adjust("2 seconds");
+              assert.strictEqual((yield* Queue.take(events)).state, "idle");
+              assert.strictEqual(yield* Ref.get(calls), 2);
+              yield* Fiber.interrupt(fiber);
+            }).pipe(Effect.provide(f.layer));
+          }).pipe(Effect.scoped, Effect.provide(skitLayer)),
       );
     }
 
-    it.effect("a Library apply can finish after thirty seconds without an outer cancellation", () =>
+    it.effect("A Library sync that needs more than thirty seconds is allowed to finish.", () =>
       Effect.gen(function* () {
         const f = yield* daemonFixture;
         yield* Effect.gen(function* () {
@@ -273,53 +275,55 @@ describe("skit daemon run", () => {
       }).pipe(Effect.scoped, Effect.provide(skitLayer)),
     );
 
-    it.effect("incomplete enablement still records the completed Library sync time", () =>
-      Effect.gen(function* () {
-        const f = yield* daemonFixture;
-        yield* Effect.gen(function* () {
-          const library = yield* Library.Service;
-          const events = yield* Queue.unbounded<DaemonRuntime>();
-          const changed = yield* Queue.sliding<void>(1);
-          const connection: LibraryConnection = {
-            origin: "https://registry.example",
-            transport: {
-              read: Effect.succeed(null),
-              upload: () => Effect.void,
-              write: () => Effect.die("Unexpected write"),
-              download: () => Effect.die("Unexpected download"),
-            },
-          };
-          const fiber = yield* syncLibrary(
-            Effect.succeed(connection),
-            Effect.succeed("credential"),
-            changed,
-            initial,
-            (value) => Queue.offer(events, value).pipe(Effect.asVoid),
-          ).pipe(
-            Effect.provideService(Library.Service, {
-              ...library,
-              sync: () =>
-                Effect.succeed({
-                  status: "enablement_incomplete" as const,
-                  sync_status: "clean" as const,
-                  changed: false,
-                  revision_id: "remote",
-                  installed: 0,
-                  uninstalled: 0,
-                  enablement_issues: [],
-                }),
-            }),
-            Effect.forkScoped,
-          );
-          const event = yield* Queue.take(events);
-          assert.strictEqual(event.state, "conflicted");
-          assert.isNotNull(event.last_sync_at);
-          yield* Fiber.interrupt(fiber);
-        }).pipe(Effect.provide(f.layer));
-      }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+    it.effect(
+      "Status records a completed Library sync even if some Skills could not be installed.",
+      () =>
+        Effect.gen(function* () {
+          const f = yield* daemonFixture;
+          yield* Effect.gen(function* () {
+            const library = yield* Library.Service;
+            const events = yield* Queue.unbounded<DaemonRuntime>();
+            const changed = yield* Queue.sliding<void>(1);
+            const connection: LibraryConnection = {
+              origin: "https://registry.example",
+              transport: {
+                read: Effect.succeed(null),
+                upload: () => Effect.void,
+                write: () => Effect.die("Unexpected write"),
+                download: () => Effect.die("Unexpected download"),
+              },
+            };
+            const fiber = yield* syncLibrary(
+              Effect.succeed(connection),
+              Effect.succeed("credential"),
+              changed,
+              initial,
+              (value) => Queue.offer(events, value).pipe(Effect.asVoid),
+            ).pipe(
+              Effect.provideService(Library.Service, {
+                ...library,
+                sync: () =>
+                  Effect.succeed({
+                    status: "enablement_incomplete" as const,
+                    sync_status: "clean" as const,
+                    changed: false,
+                    revision_id: "remote",
+                    installed: 0,
+                    uninstalled: 0,
+                    enablement_issues: [],
+                  }),
+              }),
+              Effect.forkScoped,
+            );
+            const event = yield* Queue.take(events);
+            assert.strictEqual(event.state, "conflicted");
+            assert.isNotNull(event.last_sync_at);
+            yield* Fiber.interrupt(fiber);
+          }).pipe(Effect.provide(f.layer));
+        }).pipe(Effect.scoped, Effect.provide(skitLayer)),
     );
 
-    it.effect("a stalled Library request is bounded and retried instead of parking the loop", () =>
+    it.effect("A stalled Library request times out and is retried.", () =>
       Effect.gen(function* () {
         const f = yield* daemonFixture;
         yield* Effect.gen(function* () {

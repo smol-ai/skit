@@ -1,4 +1,8 @@
-import { presentDaemonEvent, presentDaemonStatus } from "../daemon/present.js";
+import {
+  presentDaemonEvent,
+  presentDaemonStatus,
+  presentDaemonService,
+} from "../daemon/present.js";
 import { authCleanupDetails } from "../registry/auth-failures.js";
 import { harnessProbeFailure } from "../platform/probe-failures.js";
 import { classifyFailure } from "./failure-classification.js";
@@ -706,13 +710,7 @@ const contractPresenters: ContractPresenters = {
   authorWatch: presentAuthorWatch,
   daemonEvent: presentDaemonEvent,
   daemonStatus: presentDaemonStatus,
-  daemonService: (data) => [
-    Block.Status({
-      tone: "info",
-      text: [`Daemon service ${data.action}: ${data.status} (${data.supervisor}): ${data.path}`],
-    }),
-    ...(data.content ? [Block.Verbatim({ text: data.content })] : []),
-  ],
+  daemonService: presentDaemonService,
   authorDelete: presentAuthorDelete,
   authorPull: (data) => [
     Block.Status({

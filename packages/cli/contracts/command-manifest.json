@@ -1413,7 +1413,7 @@
         "supervised": {
           "type": "boolean",
           "valueName": "boolean",
-          "description": "Set by the installed service when its supervisor starts the daemon."
+          "description": "Set automatically when the background service starts the daemon."
         },
         "home": {
           "type": "string",
@@ -1448,7 +1448,7 @@
         "status"
       ],
       "stability": "experimental",
-      "summary": "Show daemon liveness and saved workspace sync status.",
+      "summary": "Show whether the daemon is running and whether each workspace is synced.",
       "effects": {
         "capabilities": [
           "filesystem.read",
@@ -1500,7 +1500,7 @@
         "install"
       ],
       "stability": "experimental",
-      "summary": "Install and start the daemon's user service.",
+      "summary": "Install and start background sync for your account.",
       "effects": {
         "capabilities": [
           "filesystem.read",
@@ -1532,7 +1532,7 @@
         "dry-run": {
           "type": "boolean",
           "valueName": "boolean",
-          "description": "Preview service changes without writing files or invoking the supervisor."
+          "description": "Preview background service changes without writing files or starting or stopping the daemon."
         },
         "home": {
           "type": "string",
@@ -1567,7 +1567,7 @@
         "uninstall"
       ],
       "stability": "experimental",
-      "summary": "Stop and remove the daemon's user service.",
+      "summary": "Stop background sync and remove its background service.",
       "effects": {
         "capabilities": [
           "filesystem.read",
@@ -1596,7 +1596,7 @@
         "dry-run": {
           "type": "boolean",
           "valueName": "boolean",
-          "description": "Preview service changes without writing files or invoking the supervisor."
+          "description": "Preview background service changes without writing files or starting or stopping the daemon."
         },
         "home": {
           "type": "string",
