@@ -101,6 +101,8 @@ export const run = Effect.fn("Daemon.run")(function* <
       stopped: boolean;
     }
   >();
+  /** Reasons already published for roots that exist but have no worker to report for them. */
+  const unreadable = new Map<string, string>();
   yield* Effect.addFinalizer(() =>
     Effect.forEach(children.values(), (child) => Scope.close(child.scope, Exit.void), {
       discard: true,
@@ -134,6 +136,7 @@ export const run = Effect.fn("Daemon.run")(function* <
       const changed = yield* Queue.sliding<void>(1);
       const child = { key, scope, changed, credential: fingerprint, stopped: false };
       children.set(entry.workspace_id, child);
+      unreadable.delete(entry.workspace_id);
       yield* superviseWorkspace(
         workspace,
         options.home,
@@ -166,6 +169,29 @@ export const run = Effect.fn("Daemon.run")(function* <
         Effect.forkIn(scope),
       );
     }
+    // Still the user's workspace: keep its row, and its worker if one is already retrying.
+    for (const entry of local.unreadable) {
+      connected.add(entry.workspace_id);
+      recorded.add(entry.workspace_id);
+      const reason = failureReason(entry.failure);
+      if (children.has(entry.workspace_id) || unreadable.get(entry.workspace_id) === reason)
+        continue;
+      unreadable.set(entry.workspace_id, reason);
+      yield* publish({
+        event: "workspace",
+        status: {
+          workspace_id: entry.workspace_id,
+          root: entry.root,
+          state: "retrying",
+          reason,
+          last_sync_at: null,
+          unsynced_revisions: 0,
+          refresh_error: null,
+          installation_error: null,
+        },
+      });
+    }
+    for (const id of unreadable.keys()) if (!connected.has(id)) unreadable.delete(id);
     for (const [id, child] of children)
       if (!connected.has(id)) {
         yield* Scope.close(child.scope, Exit.void);

@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { SyncIssue } from "../library/sync.js";
 
 export class DaemonAlreadyRunning extends Schema.TaggedError<
   DaemonAlreadyRunning,
@@ -36,7 +37,7 @@ export const DaemonRuntime = Schema.Struct({
   pid: Schema.Int,
   started_at: Schema.String,
   ...WorkerStatus.fields,
-  conflicts: Schema.NullOr(Schema.Json),
+  conflicts: Schema.NullOr(Schema.Array(SyncIssue)),
   discovery_error: Schema.NullOr(Schema.String),
 });
 export type DaemonRuntime = typeof DaemonRuntime.Type;

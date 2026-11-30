@@ -15,7 +15,11 @@ export const saveRuntime = (home: string, status: DaemonRuntime) =>
     home,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* sql`INSERT INTO daemon_runtime (id,status) VALUES (1,${JSON.stringify(status)}) ON CONFLICT(id) DO UPDATE SET status=excluded.status WHERE status != excluded.status`;
+      // Sync issues carry failures whose stored form differs from their in-memory value.
+      const encoded = yield* Schema.encodeEffect(Schema.fromJsonString(DaemonRuntime))(status).pipe(
+        Effect.orDie,
+      );
+      yield* sql`INSERT INTO daemon_runtime (id,status) VALUES (1,${encoded}) ON CONFLICT(id) DO UPDATE SET status=excluded.status WHERE status != excluded.status`;
     }),
   );
 export const saveWorkspace = (home: string, status: WorkspaceStatus) =>

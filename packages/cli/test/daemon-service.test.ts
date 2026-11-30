@@ -203,6 +203,25 @@ for (const platform of ["darwin", "linux"] as const) {
   );
 }
 
+it.effect("a path with control characters is refused before a definition is planned", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture;
+    const failed = yield* manageDaemonService(
+      "install",
+      { dryRun: true },
+      { ...f.runtime, script: join(f.directory, "line\nbreak.js") },
+    ).pipe(
+      Effect.flip,
+      Effect.provideService(SkitConfiguration, f.config),
+      Effect.provideService(SourceProcess, f.runner),
+    );
+    assert.strictEqual(failed._tag, "DaemonServiceFailure");
+    if (failed._tag === "DaemonServiceFailure")
+      assert.strictEqual(failed.reason._tag, "PathUnsupported");
+    assert.deepStrictEqual(f.calls, []);
+  }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+);
+
 it.effect("unsupported platforms fail before filesystem or supervisor work", () =>
   Effect.gen(function* () {
     const failed = yield* manageDaemonService(

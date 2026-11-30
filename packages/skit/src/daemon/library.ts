@@ -1,4 +1,4 @@
-import { Clock, Effect, Queue, Schema } from "effect";
+import { type Cause, Clock, Effect, Queue } from "effect";
 import * as Library from "../library/library.js";
 import type { LibrarySyncTransport } from "../library/sync.js";
 import type { DaemonRuntime } from "./contracts.js";
@@ -44,9 +44,19 @@ export const syncLibrary = Effect.fn("Daemon.library")(function* <
     }
     const pass = yield* Effect.gen(function* () {
       const connection = yield* connect;
+      // A stalled request must not park this loop. Each request is bounded; the pass is not.
+      const transport: LibraryConnection<E | Cause.TimeoutError, R>["transport"] = {
+        read: connection.transport.read.pipe(Effect.timeout("30 seconds")),
+        upload: (archive) =>
+          connection.transport.upload(archive).pipe(Effect.timeout("10 minutes")),
+        write: (expected, manifest) =>
+          connection.transport.write(expected, manifest).pipe(Effect.timeout("30 seconds")),
+        download: (libraryId, hash) =>
+          connection.transport.download(libraryId, hash).pipe(Effect.timeout("10 minutes")),
+      };
       const local = (yield* library.read).revision;
       if (conflict !== undefined && conflict.local === local) {
-        const head = yield* connection.transport.read;
+        const head = yield* transport.read;
         if ((head?.revision_id ?? null) === conflict.remote) return undefined;
       }
       const result = yield* library.sync(
@@ -55,7 +65,7 @@ export const syncLibrary = Effect.fn("Daemon.library")(function* <
           ...(connection.token === undefined ? {} : { token: connection.token }),
           apply: true,
         },
-        connection.transport,
+        transport,
       );
       if (result.status === "conflicted" || result.status === "enablement_incomplete") {
         conflict = {
@@ -68,9 +78,10 @@ export const syncLibrary = Effect.fn("Daemon.library")(function* <
           ...(result.status === "enablement_incomplete"
             ? { last_sync_at: new Date(yield* Clock.currentTimeMillis).toISOString() }
             : {}),
-          conflicts: yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(
-            JSON.stringify(result),
-          ),
+          conflicts:
+            result.status === "conflicted"
+              ? result.conflict_details
+              : (result.enablement_issues ?? []),
         });
       } else {
         conflict = undefined;

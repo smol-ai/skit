@@ -8,12 +8,16 @@ import { skitLocator } from "./destination.js";
 import { nativeIdentityOf, sameNativeIdentity } from "../artifact/tree.js";
 import * as History from "../history/history.js";
 
-/** Discovery only admits canonical, connected roots with the recorded workspace identity. */
+/**
+ * Discovery only admits canonical, connected roots with the recorded workspace identity. A root
+ * that still exists but cannot be read is reported separately, so its consumer can show why.
+ */
 export const connectedAuthorWorkspaces = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const history = yield* AuthorHistory;
   const workspaces = yield* AuthorWorkspace;
   const connected = [];
+  const unreadable = [];
   for (const entry of yield* history.workspaces) {
     const resolved = yield* Effect.gen(function* () {
       const root = yield* workspaces.resolveRoot(entry.root);
@@ -42,10 +46,12 @@ export const connectedAuthorWorkspaces = Effect.gen(function* () {
         }),
       };
     }).pipe(Effect.result);
-    if (resolved._tag === "Success" && resolved.success !== undefined)
-      connected.push(resolved.success);
+    if (resolved._tag === "Failure") {
+      if (resolved.failure._tag !== "AuthorWorkspaceRootInvalid")
+        unreadable.push({ ...entry, failure: resolved.failure });
+    } else if (resolved.success !== undefined) connected.push(resolved.success);
   }
-  return { workspaces: connected, locators: yield* history.syncLocators };
+  return { workspaces: connected, unreadable, locators: yield* history.syncLocators };
 });
 
 /** Captures one root identity and remote. Every observation and network pass rechecks this binding. */

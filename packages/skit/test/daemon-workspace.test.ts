@@ -2,7 +2,7 @@ import { systemError } from "effect/PlatformError";
 import * as Library from "../src/library/library.js";
 import { HomeBusy } from "../src/platform/lock-failures.js";
 import { assert, it } from "@effect/vitest";
-import { Effect, Exit, Fiber, FileSystem, Option, Queue, Ref, Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, FileSystem, Option, Queue, Ref, Scope } from "effect";
 import { TestClock } from "effect/testing";
 import { join } from "node:path";
 import { skitLayer } from "../src/platform/layer.js";
@@ -287,6 +287,111 @@ it.effect("a failed post-sync installation remains visible alongside a sync fail
       let event = yield* Queue.take(events);
       while (event.reason !== "Offline") event = yield* Queue.take(events);
       assert.strictEqual(event.installation_error, "HomeBusy");
+      yield* Fiber.interrupt(fiber);
+    }).pipe(Effect.provide(f.layer));
+  }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+);
+
+it.effect("interrupting a worker during a network pass releases its workspace lease", () =>
+  Effect.gen(function* () {
+    const f = yield* daemonFixture;
+    const registry = yield* daemonRegistry;
+    yield* Effect.gen(function* () {
+      yield* initializeAuthorWorkspace(f.root, f.home);
+      yield* syncAuthorWorkspace(
+        f.root,
+        { home: f.home, apply: true, to: "someone/sample", visibility: "private" },
+        registry.registry,
+      );
+      const workspaces = yield* AuthorWorkspace;
+      const root = yield* workspaces.resolveRoot(f.root);
+      const identity = Option.getOrThrow(yield* workspaces.readIdentity(root));
+      const started = yield* Deferred.make<void>();
+      const fiber = yield* superviseWorkspace(
+        { root, workspace_id: identity.workspaceId },
+        f.home,
+        {
+          ...registry.registry,
+          connect: () =>
+            Effect.succeed({
+              ...registry.session,
+              remote: {
+                ...registry.remote,
+                current: Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
+              },
+            }),
+        },
+        Effect.succeed("credential"),
+        yield* Queue.sliding<void>(1),
+        yield* Queue.sliding<void>(1),
+        () => Effect.void,
+      ).pipe(Effect.forkScoped);
+      yield* Deferred.await(started);
+      assert.strictEqual(
+        (yield* workspaces.acquire(root).pipe(Effect.scoped, Effect.flip))._tag,
+        "AuthorWorkspaceBusy",
+      );
+      yield* Fiber.interrupt(fiber);
+      yield* workspaces.acquire(root).pipe(Effect.scoped);
+    }).pipe(Effect.provide(f.layer));
+  }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+);
+
+it.effect("a root-check failure during a credential pause gives the pause back afterwards", () =>
+  Effect.gen(function* () {
+    const f = yield* daemonFixture;
+    const registry = yield* daemonRegistry;
+    yield* Effect.gen(function* () {
+      yield* initializeAuthorWorkspace(f.root, f.home);
+      yield* syncAuthorWorkspace(
+        f.root,
+        { home: f.home, apply: true, to: "someone/sample", visibility: "private" },
+        registry.registry,
+      );
+      const workspaces = yield* AuthorWorkspace;
+      const root = yield* workspaces.resolveRoot(f.root);
+      const identity = Option.getOrThrow(yield* workspaces.readIdentity(root));
+      const failing = yield* Ref.make(false);
+      const events = yield* Queue.unbounded<WorkspaceStatus>();
+      const fiber = yield* superviseWorkspace(
+        { root, workspace_id: identity.workspaceId },
+        f.home,
+        { ...registry.registry, connect: () => Effect.fail({ _tag: "CredentialLacksScope" }) },
+        Effect.succeed("credential"),
+        yield* Queue.sliding<void>(1),
+        yield* Queue.sliding<void>(1),
+        (value) => Queue.offer(events, value).pipe(Effect.asVoid),
+      ).pipe(
+        Effect.provideService(FileSystem.FileSystem, {
+          ...f.fs,
+          realPath: (path) =>
+            Ref.get(failing).pipe(
+              Effect.flatMap((fail) =>
+                fail && path === root
+                  ? Effect.fail(
+                      systemError({
+                        _tag: "Unknown",
+                        module: "FileSystem",
+                        method: "realPath",
+                        pathOrDescriptor: root,
+                      }),
+                    )
+                  : f.fs.realPath(path),
+              ),
+            ),
+        }),
+        Effect.forkScoped,
+      );
+      let event = yield* Queue.take(events);
+      while (event.state !== "scope_missing") event = yield* Queue.take(events);
+      yield* Ref.set(failing, true);
+      // The first retry after the scope failure lands within three seconds.
+      yield* TestClock.adjust("3 seconds");
+      while (event.state !== "retrying") event = yield* Queue.take(events);
+      yield* Ref.set(failing, false);
+      yield* TestClock.adjust("10 seconds");
+      while (event.state !== "scope_missing") event = yield* Queue.take(events);
+      assert.strictEqual(event.reason, "CredentialLacksScope");
       yield* Fiber.interrupt(fiber);
     }).pipe(Effect.provide(f.layer));
   }).pipe(Effect.scoped, Effect.provide(skitLayer)),

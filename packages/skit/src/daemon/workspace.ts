@@ -64,7 +64,7 @@ export const superviseWorkspace = Effect.fn("Daemon.workspace")(function* <E, R,
   const sync = Effect.gen(function* () {
     let attempt = 0;
     let delay = 0;
-    let paused: string | undefined;
+    let paused: (Pick<WorkspaceStatus, "state" | "reason"> & { fingerprint: string }) | undefined;
     for (;;) {
       const nudged = delay > 0 ? yield* waitForWork(changed, delay) : false;
       if (nudged) attempt = 0;
@@ -93,7 +93,9 @@ export const superviseWorkspace = Effect.fn("Daemon.workspace")(function* <E, R,
       }
       yield* reportChange({ installation_error: null });
       const fingerprint = yield* credentials;
-      if (paused !== undefined && paused === fingerprint) {
+      if (paused?.fingerprint === fingerprint) {
+        // A root or installation failure may have replaced the pause on display.
+        yield* reportChange({ state: paused.state, reason: paused.reason });
         delay = 30_000;
         continue;
       }
@@ -126,7 +128,8 @@ export const superviseWorkspace = Effect.fn("Daemon.workspace")(function* <E, R,
           installation_error: after._tag === "Failure" ? failureReason(after.failure) : null,
         });
         if (state === "stopped") return yield* Effect.fail(result.failure);
-        if (state === "auth_required" || state === "scope_missing") paused = fingerprint;
+        if (state === "auth_required" || state === "scope_missing")
+          paused = { fingerprint, state, reason: failureReason(result.failure) };
         delay = yield* retryDelay(attempt++, state === "busy");
       } else {
         if (

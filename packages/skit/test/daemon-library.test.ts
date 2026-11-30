@@ -310,3 +310,46 @@ it.effect("incomplete enablement still records the completed Library sync time",
     }).pipe(Effect.provide(f.layer));
   }).pipe(Effect.scoped, Effect.provide(skitLayer)),
 );
+
+it.effect("a stalled Library request is bounded and retried instead of parking the loop", () =>
+  Effect.gen(function* () {
+    const f = yield* daemonFixture;
+    yield* Effect.gen(function* () {
+      const library = yield* Library.Service;
+      const started = yield* Deferred.make<void>();
+      const events = yield* Queue.unbounded<DaemonRuntime>();
+      const changed = yield* Queue.sliding<void>(1);
+      const connection: LibraryConnection = {
+        origin: "https://registry.example",
+        transport: {
+          read: Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
+          upload: () => Effect.void,
+          write: () => Effect.die("Unexpected write"),
+          download: () => Effect.die("Unexpected download"),
+        },
+      };
+      const fiber = yield* syncLibrary(
+        Effect.succeed(connection),
+        Effect.succeed("credential"),
+        changed,
+        initial,
+        (value) => Queue.offer(events, value).pipe(Effect.asVoid),
+      ).pipe(
+        Effect.provideService(Library.Service, {
+          ...library,
+          sync: (_options, transport) =>
+            transport.read.pipe(Effect.as({ status: "clean" as const, changed: false })),
+        }),
+        Effect.forkScoped,
+      );
+      yield* Deferred.await(started);
+      yield* TestClock.adjust("29 seconds");
+      assert.strictEqual(yield* Queue.size(events), 0);
+      yield* TestClock.adjust("1 second");
+      const event = yield* Queue.take(events);
+      assert.strictEqual(event.state, "retrying");
+      assert.strictEqual(event.reason, "TimeoutError");
+      yield* Fiber.interrupt(fiber);
+    }).pipe(Effect.provide(f.layer));
+  }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+);

@@ -407,3 +407,82 @@ it.effect(
       }).pipe(Effect.provide(f.layer));
     }).pipe(Effect.scoped, Effect.provide(skitLayer)),
 );
+
+it.effect("a workspace whose metadata cannot be read keeps its status row and worker", () =>
+  Effect.gen(function* () {
+    const f = yield* daemonFixture;
+    const registry = yield* daemonRegistry;
+    yield* Effect.gen(function* () {
+      yield* initializeAuthorWorkspace(f.root, f.home);
+      yield* syncAuthorWorkspace(
+        f.root,
+        { home: f.home, apply: true, to: "someone/sample", visibility: "private" },
+        registry.registry,
+      );
+      const metadata = join(f.root, ".skit/workspace.json");
+      const saved = yield* f.fs.readFileString(metadata);
+      const events = yield* Queue.unbounded<Daemon.DaemonEvent>();
+      const fiber = yield* Daemon.run(
+        { home: f.home, userHome: f.directory },
+        {
+          author: registry.registry,
+          credentials: () => Effect.succeed("local"),
+          library: noLibrary,
+        },
+        (event) => Queue.offer(events, event).pipe(Effect.asVoid),
+      ).pipe(Effect.forkScoped);
+      const seen: Daemon.DaemonEvent[] = [];
+      const until = (state: string) =>
+        Effect.gen(function* () {
+          for (;;) {
+            const event = yield* Queue.take(events);
+            seen.push(event);
+            if (event.event === "workspace" && event.status.state === state) return event.status;
+          }
+        });
+      yield* until("idle");
+      yield* f.fs.writeFileString(metadata, "{");
+      yield* TestClock.adjust("30 seconds");
+      assert.strictEqual((yield* until("retrying")).reason, "AuthorWorkspaceMetadataInvalid");
+      // Two discovery passes see the unreadable root.
+      yield* TestClock.adjust("2 minutes");
+      yield* f.fs.writeFileString(metadata, saved);
+      yield* TestClock.adjust("2 minutes");
+      yield* until("idle");
+      assert.isFalse(seen.some((event) => event.event === "workspace_removed"));
+      yield* Fiber.interrupt(fiber);
+    }).pipe(Effect.provide(f.layer));
+  }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+);
+
+it.effect("a workspace that is unreadable at startup is shown with its reason", () =>
+  Effect.gen(function* () {
+    const f = yield* daemonFixture;
+    const registry = yield* daemonRegistry;
+    yield* Effect.gen(function* () {
+      yield* initializeAuthorWorkspace(f.root, f.home);
+      yield* syncAuthorWorkspace(
+        f.root,
+        { home: f.home, apply: true, to: "someone/sample", visibility: "private" },
+        registry.registry,
+      );
+      yield* f.fs.writeFileString(join(f.root, ".skit/workspace.json"), "{");
+      const events = yield* Queue.unbounded<Daemon.DaemonEvent>();
+      const fiber = yield* Daemon.run(
+        { home: f.home, userHome: f.directory },
+        {
+          author: registry.registry,
+          credentials: () => Effect.succeed("local"),
+          library: noLibrary,
+        },
+        (event) => Queue.offer(events, event).pipe(Effect.asVoid),
+      ).pipe(Effect.forkScoped);
+      let event = yield* Queue.take(events);
+      while (event.event !== "workspace") event = yield* Queue.take(events);
+      assert.strictEqual(event.status.root, f.root);
+      assert.strictEqual(event.status.state, "retrying");
+      assert.strictEqual(event.status.reason, "AuthorWorkspaceMetadataInvalid");
+      yield* Fiber.interrupt(fiber);
+    }).pipe(Effect.provide(f.layer));
+  }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+);

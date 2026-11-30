@@ -53,6 +53,11 @@ export const manageDaemonService = Effect.fn("CLI.daemonService")(function* (
       : `# ${serviceHomeMarker(home)}`;
   if (existing !== undefined && !existing.split("\n").includes(marker))
     return yield* new DaemonServiceFailure({ reason: { _tag: "ServiceFileNotOwned", path } });
+  // Neither a plist nor a unit file can carry every control character in a path.
+  if (action === "install")
+    for (const path of [home, userHome, runtime.node, runtime.script, runtime.searchPath])
+      if (/[\x00-\x1f\x7f]/.test(path))
+        return yield* new DaemonServiceFailure({ reason: { _tag: "PathUnsupported", path } });
   const content =
     action === "install"
       ? (supervisor === "launchd" ? launchAgent : systemdUnit)({

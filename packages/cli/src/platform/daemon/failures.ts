@@ -8,6 +8,7 @@ export class DaemonServiceFailure extends Schema.TaggedError<
   reason: Schema.TaggedUnion({
     UnsupportedPlatform: { platform: Schema.String },
     ServiceFileNotOwned: { path: Schema.String },
+    PathUnsupported: { path: Schema.String },
     UnloadTimedOut: { target: Schema.String },
     LauncherMissing: { path: Schema.String },
     CommandFailed: {
@@ -36,6 +37,14 @@ export const daemonServiceFailure = (failure: DaemonServiceFailure) => {
           { code: reason.path },
         ],
         next: ["Uninstall it using its original SKIT home before installing another service."],
+      });
+    case "PathUnsupported":
+      return describeFailure({
+        summary: [
+          "A service definition cannot hold a path containing control characters: ",
+          { code: JSON.stringify(reason.path) },
+        ],
+        next: ["Use skit daemon run for foreground synchronization."],
       });
     case "UnloadTimedOut":
       return describeFailure({
