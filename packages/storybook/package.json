@@ -16,7 +16,8 @@
     "atlas:dev": "vite",
     "atlas:guarantees": "node src/atlas/main.ts --only guarantees",
     "atlas:generate": "node src/atlas/main.ts",
-    "atlas:build": "vite build"
+    "atlas:build": "vite build",
+    "atlas:stories": "node src/atlas/main.ts --only stories"
   },
   "dependencies": {
     "@effect/platform-browser": "4.1.2",
