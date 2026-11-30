@@ -35,7 +35,7 @@ export const checkSkillsShSubject = Effect.fn("SkillsSh.checkSubject")(function*
         lockFileEntry.type === "skills.sh-lock"
           ? [
               [
-                `${lockFileEntry.skill_name}\0${lockFileEntry.skill_path ?? ""}\0${lockFileEntry.computed_hash ?? ""}\0${lockFileEntry.skill_folder_hash ?? ""}`,
+                `${lockFileEntry.lock_version}\0${lockFileEntry.commit ?? ""}\0${lockFileEntry.ref ?? ""}\0${lockFileEntry.skill_name}\0${lockFileEntry.skill_path ?? ""}\0${lockFileEntry.computed_hash ?? ""}\0${lockFileEntry.skill_folder_hash ?? ""}`,
                 lockFileEntry,
               ] as const,
             ]
@@ -103,7 +103,13 @@ export const checkSkillsShSubject = Effect.fn("SkillsSh.checkSubject")(function*
     const folder = dirname(lockFileEntry.skill_path).replaceAll("\\", "/");
     const checked = yield* Effect.result(
       Effect.gen(function* () {
-        const member = yield* evidence.member(folder, kind, claimed);
+        const member = yield* evidence.member(
+          folder,
+          kind,
+          claimed,
+          lockFileEntry.lock_version,
+          lockFileEntry.commit,
+        );
         const tipState = member.tip;
         if (!tipState) {
           const baseline = yield* member.baseline;
@@ -146,6 +152,7 @@ export const checkSkillsShSubject = Effect.fn("SkillsSh.checkSubject")(function*
         const localBytes = yield* inspectSkillsShCompatibleHash(
           join(root, folder),
           join(root, folder),
+          lockFileEntry.lock_version,
         );
         if (Result.isFailure(localBytes)) {
           return {

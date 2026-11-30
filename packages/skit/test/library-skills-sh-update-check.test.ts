@@ -20,13 +20,15 @@ import { collectionVersionPath } from "../src/library/collection-version.js";
 import { SourceProcess } from "../src/platform/source-process.js";
 import { systemError } from "effect/PlatformError";
 import { inspectSkillsShCompatibleHash } from "../src/library/setup/skills-sh/compatible-hash.js";
+import { skillsShComputedHash } from "../src/library/skills-sh-hash.js";
 import { testRoots } from "./helpers/library-store.js";
 
 const inspectSource = Effect.fn("Test.inspectSource")(function* (source: SkitSource) {
   return yield* inspectResolvedSource(source, yield* resolveSkitSource(source));
 }, Effect.scoped);
 
-const hash = (text: string) => createHash("sha256").update("SKILL.md").update(text).digest("hex");
+const hash = (text: string, version: number) =>
+  skillsShComputedHash([{ path: "SKILL.md", bytes: Buffer.from(text) }], version);
 
 it.effect("hash evidence retains native read failures instead of manufacturing a mismatch", () =>
   Effect.gen(function* () {
@@ -53,7 +55,7 @@ it.effect("hash evidence retains native read failures instead of manufacturing a
 
 describe("skit check", () => {
   describe("Check compares skills.sh sources with their Git history without saving Library changes.", () => {
-    it.effect("checks skills.sh status against real Git history without saving Library state", () =>
+    it.effect.each([1, 2])("checks skills.sh v%i without saving state", (version) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -75,6 +77,13 @@ describe("skit check", () => {
         yield* fs.writeFileString(join(upstreamSkill, "SKILL.md"), original);
         expect(yield* runGit(upstream, ["add", "skills/review/SKILL.md"])).toBe(0);
         expect(yield* runGit(upstream, ["commit", "-q", "-m", "original"])).toBe(0);
+        const pinnedRevision = new TextDecoder()
+          .decode(
+            (yield* (yield* SourceProcess).output("git", ["rev-parse", "HEAD"], {
+              cwd: upstream,
+            })).stdout,
+          )
+          .trim();
         yield* fs.writeFileString(join(upstreamSkill, "SKILL.md"), updated);
         expect(yield* runGit(upstream, ["commit", "-qam", "updated"])).toBe(0);
 
@@ -84,14 +93,16 @@ describe("skit check", () => {
         yield* fs.writeFileString(
           join(repository, "skills-lock.json"),
           JSON.stringify({
-            version: 1,
+            version,
             skills: {
               review: {
                 source: "acme/skills",
                 sourceType: "github",
                 ref: "main",
+                commit: pinnedRevision,
+                skillName: "upstream-review",
                 skillPath: "skills/review/SKILL.md",
-                computedHash: hash(original),
+                computedHash: hash(original, version),
               },
             },
           }),
@@ -141,6 +152,12 @@ describe("skit check", () => {
           const saved = yield* Effect.flatMap(Library.Service, (library) => library.read);
           expect(saved._tag).toBe("Present");
           if (saved._tag !== "Present") return;
+          expect(saved.state.imports[0]?.lock_file_entries[0]).toMatchObject({
+            skill_name: "review",
+            upstream_skill_name: "upstream-review",
+            commit: pinnedRevision,
+            ref: "main",
+          });
           const member = saved.state.skills[0]!;
           const view = yield* openLibraryView(home);
           expect(view.skillsShCollectionIds).toEqual([member.collection_id]);
@@ -166,6 +183,7 @@ describe("skit check", () => {
                 ...lockFileEntry,
                 source_type: "github",
                 source_url: upstream,
+                commit: undefined,
               })),
             })),
           };
@@ -363,6 +381,29 @@ describe("skit check", () => {
           });
           const originalCommit = checked[0]!.skills_sh!.members[0]!.baseline_commit!;
           const originalTree = checked[0]!.skills_sh!.members[0]!.baseline_tree!;
+          // A saved commit can establish the baseline even when history traversal is unavailable.
+          const pinned = (yield* checkLockEntry({ commit: originalCommit }).pipe(
+            Effect.provideService(SourceProcess, {
+              ...process,
+              output: (command, args, options) =>
+                args.includes("log")
+                  ? Effect.fail(inspectionFailure)
+                  : process.output(command, args, options),
+            }),
+          ))?.members[0];
+          expect(pinned).toMatchObject({
+            status: "update-available",
+            baseline_commit: originalCommit,
+          });
+          expect((yield* checkLockEntry({ commit: "missing-commit" }))?.members[0]).toMatchObject({
+            status: "update-available",
+            baseline_commit: originalCommit,
+          });
+          expect((yield* checkLockEntry({ computed_hash: "" }))?.members[0]).toMatchObject({
+            status: "unverifiable",
+            reason: { _tag: "LockIncomplete" },
+          });
+
           expect((yield* checkLockEntry({ ref: originalCommit }))?.members[0]).toMatchObject({
             status: "current",
             baseline_commit: originalCommit,

@@ -85,10 +85,11 @@ export function resolveSkillsShSelectedSource(
       return SkillsShSourceResolution.Contested();
   }
   if (coordinate.type === "well-known") {
-    if (locks.some(({ name }) => !namePattern.test(name) || name.length > 64))
+    const names = locks.map(({ lock, name }) => lock.entry.skillName ?? name);
+    if (names.some((name) => !namePattern.test(name) || name.length > 64))
       return SkillsShSourceResolution.Unresolvable();
     return SkillsShSourceResolution.Resolved({
-      source: { ...coordinate, skillNames: [...new Set(locks.map(({ name }) => name))].sort() },
+      source: { ...coordinate, skillNames: [...new Set(names)].sort() },
     });
   }
   if (coordinate.type !== "github") return SkillsShSourceResolution.Unresolvable();
@@ -141,6 +142,8 @@ const SkillsLockEntry = Schema.StructWithRest(
     sourceUrl: Schema.optionalKey(Schema.String),
     sourceBaseUrl: Schema.optionalKey(Schema.String),
     ref: Schema.optionalKey(Schema.String),
+    commit: Schema.optionalKey(Schema.String),
+    skillName: Schema.optionalKey(Schema.String),
     updatedAt: Schema.optionalKey(Schema.String),
     skillPath: Schema.optionalKey(Schema.String),
     computedHash: Schema.optionalKey(Schema.String),
@@ -166,8 +169,8 @@ export const readSkillsLock = Effect.fn("Setup.readSkillsLock")(function* (
   if (text === undefined) return undefined;
   const decoded = Schema.decodeResult(SkillsLockDocument)(text);
   if (Result.isFailure(decoded)) return { scope, path, status: "malformed" as const, entries: [] };
-  const expected = scope === "project" ? 1 : 3;
-  if (decoded.success.version !== expected)
+  const supported = scope === "project" ? [1, 2] : [3];
+  if (!supported.includes(decoded.success.version))
     return {
       scope,
       path,
@@ -188,10 +191,12 @@ export const readSkillsLock = Effect.fn("Setup.readSkillsLock")(function* (
       sourceType: entry.sourceType,
       ...(entry.sourceUrl ? { sourceUrl: entry.sourceUrl } : {}),
       ...(entry.sourceBaseUrl ? { sourceBaseUrl: entry.sourceBaseUrl } : {}),
-      ...(entry.ref ? { ref: entry.ref } : {}),
+      ...(entry.ref !== undefined ? { ref: entry.ref } : {}),
+      ...(entry.commit !== undefined ? { commit: entry.commit } : {}),
+      ...(entry.skillName !== undefined ? { skillName: entry.skillName } : {}),
       ...(entry.updatedAt ? { updatedAt: entry.updatedAt } : {}),
       ...(entry.skillPath ? { skillPath: entry.skillPath } : {}),
-      ...(entry.computedHash ? { computedHash: entry.computedHash } : {}),
+      ...(entry.computedHash !== undefined ? { computedHash: entry.computedHash } : {}),
       ...(entry.skillFolderHash ? { skillFolderHash: entry.skillFolderHash } : {}),
       ...(entry.wellKnownHash ? { wellKnownHash: entry.wellKnownHash } : {}),
       originalEntry: originalEntry.success,
@@ -226,7 +231,11 @@ export const lockMatches = Effect.fn("Setup.lockMatches")(function* (
     let content: SetupLockMatch["content"] = "unverifiable";
     const recordedHash = entry.computedHash ?? entry.skillFolderHash;
     if (lock.scope === "project" && recordedHash) {
-      const currentHash = yield* computeSkillsShCompatibleHash(hit.realPath, hit.realPath);
+      const currentHash = yield* computeSkillsShCompatibleHash(
+        hit.realPath,
+        hit.realPath,
+        lock.version,
+      );
       if (currentHash !== undefined) content = currentHash === recordedHash ? "agrees" : "mismatch";
     }
     matches.push({
@@ -278,10 +287,12 @@ const lockFileEntryFor = (
     source_type: lock.entry.sourceType,
     ...(lock.entry.sourceUrl ? { source_url: lock.entry.sourceUrl } : {}),
     ...(lock.entry.sourceBaseUrl ? { source_base_url: lock.entry.sourceBaseUrl } : {}),
-    ...(lock.entry.ref ? { ref: lock.entry.ref } : {}),
+    ...(lock.entry.ref !== undefined ? { ref: lock.entry.ref } : {}),
+    ...(lock.entry.commit !== undefined ? { commit: lock.entry.commit } : {}),
+    ...(lock.entry.skillName !== undefined ? { upstream_skill_name: lock.entry.skillName } : {}),
     skill_name: skillName,
     ...(lock.entry.skillPath ? { skill_path: lock.entry.skillPath } : {}),
-    ...(lock.entry.computedHash ? { computed_hash: lock.entry.computedHash } : {}),
+    ...(lock.entry.computedHash !== undefined ? { computed_hash: lock.entry.computedHash } : {}),
     ...(lock.entry.skillFolderHash ? { skill_folder_hash: lock.entry.skillFolderHash } : {}),
     ...(lock.entry.wellKnownHash ? { well_known_hash: lock.entry.wellKnownHash } : {}),
     content_agreement: lock.content,

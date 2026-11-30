@@ -160,6 +160,8 @@ export const SkillsShLockFileEntry = Schema.Struct({
   source_url: Schema.optionalKey(Schema.String),
   source_base_url: Schema.optionalKey(Schema.String),
   ref: Schema.optionalKey(Schema.String),
+  commit: Schema.optionalKey(Schema.String),
+  upstream_skill_name: Schema.optionalKey(Schema.String),
   skill_name: Schema.String,
   skill_path: Schema.optionalKey(SourceRelativePath),
   computed_hash: Schema.optionalKey(Schema.String),

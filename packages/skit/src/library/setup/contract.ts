@@ -43,6 +43,8 @@ export const SetupSkillsLockEntry = Schema.Struct({
   sourceUrl: Schema.optionalKey(Schema.String),
   sourceBaseUrl: Schema.optionalKey(Schema.String),
   ref: Schema.optionalKey(Schema.String),
+  commit: Schema.optionalKey(Schema.String),
+  skillName: Schema.optionalKey(Schema.String),
   updatedAt: Schema.optionalKey(Schema.String),
   skillPath: Schema.optionalKey(Schema.String),
   computedHash: Schema.optionalKey(Schema.String),
