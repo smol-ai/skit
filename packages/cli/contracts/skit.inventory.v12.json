@@ -1286,6 +1286,12 @@
                         "ref": {
                           "type": "string"
                         },
+                        "commit": {
+                          "type": "string"
+                        },
+                        "skillName": {
+                          "type": "string"
+                        },
                         "updatedAt": {
                           "type": "string"
                         },
