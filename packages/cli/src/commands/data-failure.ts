@@ -1,3 +1,5 @@
+import { DaemonServiceFailure, daemonServiceFailure } from "../platform/daemon/failures.js";
+import { DaemonAlreadyRunning } from "@smolai/skit-core/daemon";
 import { invariantFailure } from "../platform/invariant-failures.js";
 import { BootstrapFailure, bootstrapFailure } from "../registry/bootstrap-failures.js";
 import { HelpDocumentMissing, helpDocumentFailure } from "./help-failures.js";
@@ -86,6 +88,12 @@ import {
 
 /** The migrated owners' formatters, shared by command failures and embedded recorded failures. */
 export const dataFailure = (error: unknown): FailureDescription | undefined => {
+  if (Schema.is(DaemonServiceFailure)(error)) return daemonServiceFailure(error);
+  if (Schema.is(DaemonAlreadyRunning)(error))
+    return describeFailure({
+      summary: ["A daemon is already running for this SKIT home."],
+      next: ["Run ", { code: "skit daemon status" }, " to inspect it."],
+    });
   const invariant = invariantFailure(error);
   if (invariant !== undefined) return invariant;
   if (Schema.is(BootstrapFailure)(error)) return bootstrapFailure(error);

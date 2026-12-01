@@ -32,7 +32,8 @@
     "cli:atlas": "pnpm --filter @smolai/skit-storybook atlas",
     "cli:atlas:guarantees": "pnpm --filter @smolai/skit-storybook atlas:guarantees",
     "cli:atlas:generate": "pnpm --filter @smolai/skit build && pnpm --filter @smolai/skit-storybook atlas:generate",
-    "cli:atlas:build": "pnpm --filter @smolai/skit-storybook atlas:build"
+    "cli:atlas:build": "pnpm --filter @smolai/skit-storybook atlas:build",
+    "cli:atlas:stories": "pnpm --filter @smolai/skit build && pnpm --filter @smolai/skit-storybook atlas:stories"
   },
   "devDependencies": {
     "@effect/tsgo": "0.67.5",

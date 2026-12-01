@@ -10,6 +10,9 @@ import {
   BootstrapConfigInvalid,
 } from "../registry/bootstrap-failures.js";
 import { HelpDocumentMissing } from "../commands/help-failures.js";
+import { DaemonServiceFailure } from "../platform/daemon/failures.js";
+import { systemdUnit } from "../platform/daemon/definition.js";
+import { DaemonAlreadyRunning } from "@smolai/skit-core/daemon";
 import { UpdateCheckTimedOut } from "../platform/release-failures.js";
 import { FindingFingerprintInvalid } from "../library/security/failures.js";
 import {
@@ -3261,6 +3264,200 @@ export const outputStories: ReadonlyArray<OutputStory> = [
   failureStory(
     "installed-skill-conflict",
     classifyFailure(new UninstallConflict({ path: `${storyHome}/.agents/skills/review` })),
+  ),
+  resultStory(
+    "daemon",
+    "service-planned",
+    result("daemonService", {
+      action: "install",
+      status: "planned",
+      supervisor: "systemd",
+      path: `${storyHome}/.config/systemd/user/skit-daemon.service`,
+      home: `${storyHome}/.skit`,
+      content: systemdUnit({
+        home: `${storyHome}/.skit`,
+        userHome: storyHome,
+        configHome: `${storyHome}/.config`,
+        node: "/usr/bin/node",
+        script: "/usr/lib/node_modules/@smolai/skit/dist/skit.js",
+        searchPath: "/usr/local/bin:/usr/bin:/bin",
+      }),
+    }),
+    ["daemon install"],
+  ),
+  resultStory(
+    "daemon",
+    "service-installed",
+    result("daemonService", {
+      action: "install",
+      status: "installed",
+      supervisor: "launchd",
+      path: `${storyHome}/Library/LaunchAgents/com.smolai.skit.daemon.plist`,
+      home: `${storyHome}/.skit`,
+      content: null,
+    }),
+    ["daemon install"],
+  ),
+  resultStory(
+    "daemon",
+    "service-uninstalled",
+    result("daemonService", {
+      action: "uninstall",
+      status: "uninstalled",
+      supervisor: "launchd",
+      path: `${storyHome}/Library/LaunchAgents/com.smolai.skit.daemon.plist`,
+      home: `${storyHome}/.skit`,
+      content: null,
+    }),
+    ["daemon uninstall"],
+  ),
+  resultStory(
+    "daemon",
+    "service-absent",
+    result("daemonService", {
+      action: "uninstall",
+      status: "absent",
+      supervisor: "systemd",
+      path: `${storyHome}/.config/systemd/user/skit-daemon.service`,
+      home: `${storyHome}/.skit`,
+      content: null,
+    }),
+    ["daemon uninstall"],
+  ),
+  resultStory(
+    "daemon",
+    "event-runtime",
+    result("daemonEvent", {
+      event: "runtime",
+      status: {
+        pid: 4821,
+        started_at: "2026-01-01T09:00:00.000Z",
+        state: "idle",
+        reason: null,
+        last_sync_at: "2026-01-01T09:00:04.000Z",
+        conflicts: null,
+        discovery_error: null,
+      },
+    }),
+  ),
+  resultStory(
+    "daemon",
+    "event-workspace",
+    result("daemonEvent", {
+      event: "workspace",
+      status: {
+        workspace_id: "workspace-story",
+        root: `${storyHome}/work/review-tools`,
+        state: "retrying",
+        reason: "RegistryUnreachable",
+        last_sync_at: "2026-01-01T09:00:04.000Z",
+        unsynced_revisions: 2,
+        refresh_error: null,
+        installation_error: null,
+      },
+    }),
+  ),
+  resultStory(
+    "daemon",
+    "event-workspace-removed",
+    result("daemonEvent", { event: "workspace_removed", workspace_id: "workspace-story" }),
+  ),
+  resultStory(
+    "daemon",
+    "status-running",
+    result("daemonStatus", {
+      running: true,
+      runtime: {
+        pid: 4821,
+        started_at: "2026-01-01T09:00:00.000Z",
+        state: "idle",
+        reason: null,
+        last_sync_at: "2026-01-01T09:00:04.000Z",
+        conflicts: null,
+        discovery_error: null,
+      },
+      workspaces: [
+        {
+          workspace_id: "workspace-story",
+          root: `${storyHome}/work/review-tools`,
+          state: "idle",
+          reason: null,
+          last_sync_at: "2026-01-01T09:00:04.000Z",
+          unsynced_revisions: 0,
+          refresh_error: null,
+          installation_error: null,
+        },
+        {
+          workspace_id: "workspace-unreadable",
+          root: `${storyHome}/work/notes`,
+          state: "retrying",
+          reason: "AuthorWorkspaceMetadataInvalid",
+          last_sync_at: null,
+          unsynced_revisions: 0,
+          refresh_error: null,
+          installation_error: null,
+        },
+      ],
+    }),
+  ),
+  resultStory(
+    "daemon",
+    "status-scope-missing",
+    result("daemonStatus", {
+      running: true,
+      runtime: {
+        pid: 4821,
+        started_at: "2026-01-01T09:00:00.000Z",
+        state: "idle",
+        reason: null,
+        last_sync_at: "2026-01-01T09:00:04.000Z",
+        conflicts: null,
+        discovery_error: "scope_missing",
+      },
+      workspaces: [
+        {
+          workspace_id: "workspace-story",
+          root: `${storyHome}/work/review-tools`,
+          state: "scope_missing",
+          reason: "CredentialLacksScope",
+          last_sync_at: null,
+          unsynced_revisions: 3,
+          refresh_error: null,
+          installation_error: null,
+        },
+      ],
+    }),
+  ),
+  resultStory(
+    "daemon",
+    "status-stopped",
+    result("daemonStatus", { running: false, runtime: null, workspaces: [] }),
+  ),
+  failureStory(
+    "daemon-service-installed",
+    classifyFailure(
+      new DaemonServiceFailure({
+        reason: {
+          _tag: "ServiceInstalled",
+          path: `${storyHome}/Library/LaunchAgents/com.smolai.skit.daemon.plist`,
+        },
+      }),
+    ),
+  ),
+  failureStory(
+    "daemon-already-running",
+    classifyFailure(new DaemonAlreadyRunning({ path: `${storyHome}/.skit/daemon.lock.sqlite` })),
+  ),
+  failureStory(
+    "daemon-service-not-owned",
+    classifyFailure(
+      new DaemonServiceFailure({
+        reason: {
+          _tag: "ServiceFileNotOwned",
+          path: `${storyHome}/Library/LaunchAgents/com.smolai.skit.daemon.plist`,
+        },
+      }),
+    ),
   ),
 ];
 

@@ -47,7 +47,7 @@ export const authLoginCliCommand = defineCommand(
       const value = yield* authLoginCommand({
         registry: Option.getOrUndefined(registry),
         alias: Option.getOrUndefined(alias),
-        scopes: Option.getOrElse(scopes, () => ["library:sync"]),
+        scopes: Option.getOrElse(scopes, () => ["library:sync", "authoring:write"]),
         home: selectedHome,
         relogin,
         interactive: promptsAllowed({ json: json || Option.getOrElse(globalJson, () => false) }),

@@ -1,3 +1,4 @@
+import { Digest } from "effect/crypto";
 import { configurationForHome, SkitConfiguration } from "@smolai/skit-core/platform";
 import { isErrno } from "@smolai/skit-core/shared";
 import * as HomeLock from "@smolai/skit-core/platform/home-lock";
@@ -763,6 +764,31 @@ export const logoutEffect = Effect.fn("Auth.logout")(
   },
   (effect, home, _selectedOrigin) => withConfigurationWriter(home, effect),
 );
+
+/** Discovery needs to notice login changes without reading the OS credential store. */
+export const credentialFingerprint = Effect.fn("Registry.credentialFingerprint")(function* (
+  options: { readonly home?: string; readonly origin?: string } = {},
+) {
+  const config = yield* readAuthDocument(options.home);
+  const environment = yield* accountEnvironment;
+  const accounts = new RegistryAccounts(config, environment);
+  const origin =
+    options.origin === undefined
+      ? yield* accounts.select(undefined, "ambient")
+      : yield* parseOrigin(options.origin);
+  const credential = origin === undefined ? undefined : config.servers[origin];
+  const digest = yield* Digest.Digest;
+  return yield* digest.digestHex(
+    Digest.sha256,
+    new TextEncoder().encode(
+      JSON.stringify({
+        origin,
+        credential,
+        environment: yield* environmentCredential(environment, origin),
+      }),
+    ),
+  );
+});
 
 /** A concrete origin never borrows a different Registry's ambient credentials. */
 export const registryCredentials = Effect.fn("Registry.credentials")(function* (

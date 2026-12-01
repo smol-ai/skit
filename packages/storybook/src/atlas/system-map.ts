@@ -1,3 +1,12 @@
+import { fileURLToPath } from "node:url";
+import { graphCompilerVersions } from "./effect-graph/scripts/lib/graph-compiler.ts";
+import { CompilerEnvironment } from "./effect-graph/src/indexer/compiler-environment.ts";
+import {
+  extractorFingerprint,
+  loadSystemMap,
+  saveSystemMap,
+  systemMapCacheKey,
+} from "./system-map-cache.ts";
 import { pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
 import { Effect, FileSystem, Schema, Struct } from "effect";
@@ -236,6 +245,7 @@ export const generateSystemMap = (
   root: string,
   output: string,
   stores: readonly PersistedStore[],
+  options: { readonly cache?: boolean } = {},
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -285,6 +295,23 @@ export const generateSystemMap = (
         (owner.objects ?? []).map((name) => ({ prefix, name })),
       ),
     );
+    const cachePath = join(output, ".system-map-cache.json");
+    const key = yield* Effect.promise(async () =>
+      systemMapCacheKey(
+        sources,
+        await extractorFingerprint(fileURLToPath(new URL("./", import.meta.url))),
+        graphCompilerVersions().fingerprint,
+        stores,
+      ),
+    );
+    if (options.cache !== false) {
+      const cached = yield* Effect.promise(() => loadSystemMap(cachePath, key));
+      if (cached !== undefined) {
+        console.log("Atlas system map: cache hit");
+        return cached;
+      }
+    }
+    console.log("Atlas system map: cache miss");
     const raw = yield* Effect.try({
       try: () =>
         extract(
@@ -301,5 +328,10 @@ export const generateSystemMap = (
     yield* fs.writeFileString(path, JSON.stringify(raw));
     const saved = yield* fs.readFileString(path);
     const decoded = yield* Schema.decodeEffect(Schema.fromJsonString(ExtractedMap))(saved);
-    return yield* readSystemMap(decoded, stores);
+    const map = yield* readSystemMap(decoded, stores);
+    const { environment } = yield* Schema.decodeUnknownEffect(
+      Schema.Struct({ environment: CompilerEnvironment }),
+    )(raw);
+    yield* Effect.promise(() => saveSystemMap(cachePath, key, environment, map));
+    return map;
   }).pipe(Effect.provide(NodeFileSystem.layer));

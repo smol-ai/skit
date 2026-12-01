@@ -5,6 +5,13 @@
  */
 export const owners = [
   {
+    name: "Daemon status",
+    owner: "packages/skit/src/daemon/",
+    privateModules: ["packages/skit/src/daemon/status."],
+    testOwner: "packages/skit/test/",
+    private: [],
+  },
+  {
     name: "Installed Skill ownership facts",
     owner: [
       "packages/skit/src/installed-skills/",

@@ -1,3 +1,5 @@
+import { DaemonServiceResult } from "../platform/daemon/output.js";
+import { DaemonEvent, DaemonStatus } from "@smolai/skit-core/daemon";
 import { securityOutputContracts } from "../library/security/output.js";
 import { SkillAssessmentDecision, SkillAudit } from "@smolai/skit-core/audit";
 import { InvocationMetadataGeneration, SkitValidationDiagnostic } from "@smolai/skit-core/author";
@@ -54,6 +56,9 @@ const effectValidation = Schema.Struct({
 });
 
 export const outputContracts = {
+  daemonService: effectOutput("skit.daemon.service.v1", DaemonServiceResult),
+  daemonEvent: effectOutput("skit.daemon.event.v1", DaemonEvent),
+  daemonStatus: effectOutput("skit.daemon.status.v1", DaemonStatus),
   authorWatch: effectOutput("skit.author.watch.v1", AuthorWatchOutput),
   setupUndo: setupOutputContracts.setupUndo,
   setupComparison: setupOutputContracts.setupComparison,

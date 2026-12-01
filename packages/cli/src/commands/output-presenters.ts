@@ -1,3 +1,8 @@
+import {
+  presentDaemonEvent,
+  presentDaemonStatus,
+  presentDaemonService,
+} from "../daemon/present.js";
 import { authCleanupDetails } from "../registry/auth-failures.js";
 import { harnessProbeFailure } from "../platform/probe-failures.js";
 import { classifyFailure } from "./failure-classification.js";
@@ -703,6 +708,9 @@ const contractPresenters: ContractPresenters = {
   init: presentAuthorInit,
   authorInvocation: presentAuthorInvocation,
   authorWatch: presentAuthorWatch,
+  daemonEvent: presentDaemonEvent,
+  daemonStatus: presentDaemonStatus,
+  daemonService: presentDaemonService,
   authorDelete: presentAuthorDelete,
   authorPull: (data) => [
     Block.Status({

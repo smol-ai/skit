@@ -4,6 +4,7 @@ import { officialRegistryOrigin } from "./accounts.js";
 import { Effect } from "effect";
 import {
   registryCredentials,
+  credentialFingerprint,
   resolveRegistryLocator,
   registryStatus,
   logoutEffect,
@@ -30,6 +31,7 @@ const librarySyncAccount = Effect.fn("Registry.librarySyncAccount")(function* (r
 
 export const Registry = {
   credentials: registryCredentials,
+  credentialFingerprint,
   librarySyncAccount,
   remotes: {
     list: listRegistryRemotes,

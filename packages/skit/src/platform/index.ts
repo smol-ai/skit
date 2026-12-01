@@ -7,7 +7,11 @@ export {
   type ResolvedSkitConfiguration,
 } from "./configuration.js";
 export { skitLayer, type SkitServices } from "./layer.js";
-export { SourceProcess, type SourceProcessResult } from "./source-process.js";
+export {
+  SourceProcess,
+  type SourceProcessResult,
+  type SourceProcessFailure,
+} from "./source-process.js";
 export { pathIsWithin } from "./path-identity.js";
 export type { TreeRequirements } from "./tree-requirements.js";
 export type { AuthorIgnoreRepository } from "../artifact/plain-author-ignore.js";

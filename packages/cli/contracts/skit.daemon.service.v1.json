@@ -1,0 +1,55 @@
+{
+  "$id": "skit.daemon.service.v1",
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "install",
+        "uninstall"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "planned",
+        "installed",
+        "uninstalled",
+        "absent"
+      ]
+    },
+    "supervisor": {
+      "type": "string",
+      "enum": [
+        "launchd",
+        "systemd"
+      ]
+    },
+    "path": {
+      "type": "string"
+    },
+    "home": {
+      "type": "string"
+    },
+    "content": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "action",
+    "status",
+    "supervisor",
+    "path",
+    "home",
+    "content"
+  ],
+  "additionalProperties": true,
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

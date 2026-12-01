@@ -62,7 +62,10 @@ it.effect("login uses local and global parsed JSON policy despite unrelated proc
           Effect.exit,
         );
         expect(login, JSON.stringify(argv)).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ interactive: !json }),
+          expect.objectContaining({
+            interactive: !json,
+            scopes: ["library:sync", "authoring:write"],
+          }),
         );
       }
     } finally {

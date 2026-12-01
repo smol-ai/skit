@@ -531,7 +531,7 @@ describe("skit auth login", () => {
                 token: "process-test-token",
                 tokenId: "process-test-id",
                 tokenPrefix: "process-test-prefix",
-                scopes: ["library:sync"],
+                scopes: ["library:sync", "authoring:write"],
                 expiresAt: "2999-01-01T00:00:00Z",
               },
             },
