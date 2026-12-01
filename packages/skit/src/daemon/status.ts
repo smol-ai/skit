@@ -1,4 +1,5 @@
 import { Effect, FileSystem, Schema } from "effect";
+import { systemError } from "effect/PlatformError";
 import { SqlClient } from "effect/sql";
 import { join } from "node:path";
 import { lockFile } from "../platform/file-lock.js";
@@ -59,7 +60,19 @@ export const status = Effect.fn("Daemon.status")(function* (home: string) {
   const running = (yield* fs.exists(path))
     ? yield* Effect.scoped(lockFile(path)).pipe(
         Effect.as(false),
-        Effect.catchTag("FileLockBusy", () => Effect.succeed(true)),
+        Effect.catchTags({
+          FileLockBusy: () => Effect.succeed(true),
+          FileLockFailed: (error) =>
+            Effect.fail(
+              systemError({
+                _tag: "Unknown",
+                module: "FileSystem",
+                method: "lock",
+                pathOrDescriptor: path,
+                cause: error.cause,
+              }),
+            ),
+        }),
       )
     : false;
   if (!(yield* prepareLibraryDatabase(home))) return { running, runtime: null, workspaces: [] };

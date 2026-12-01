@@ -1,4 +1,5 @@
 import { Clock, Effect, Exit, FileSystem, Queue, Schedule, Scope } from "effect";
+import { systemError } from "effect/PlatformError";
 import { join } from "node:path";
 import { lockFile } from "../platform/file-lock.js";
 import { prepareLibraryDatabase } from "../library/database.js";
@@ -42,7 +43,19 @@ export const run = Effect.fn("Daemon.run")(function* <
       times: 5,
       schedule: Schedule.spaced("100 millis"),
     }),
-    Effect.catchTag("FileLockBusy", () => Effect.fail(new DaemonAlreadyRunning({ path }))),
+    Effect.catchTags({
+      FileLockBusy: () => Effect.fail(new DaemonAlreadyRunning({ path })),
+      FileLockFailed: (error) =>
+        Effect.fail(
+          systemError({
+            _tag: "Unknown",
+            module: "FileSystem",
+            method: "lock",
+            pathOrDescriptor: path,
+            cause: error.cause,
+          }),
+        ),
+    }),
   );
   const retryBusy = {
     while: (error: { readonly _tag: string }) => error._tag === "HomeBusy",
