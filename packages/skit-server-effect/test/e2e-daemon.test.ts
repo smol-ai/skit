@@ -393,8 +393,11 @@ test("daemon processes survive crashes, watch and discover workspaces, and recov
     da = start(a);
     await wait(da, idle);
     db = start(b);
-    await wait(db, (events) =>
-      events.some((e) => e.event === "runtime" && e.status.state === "conflicted"),
+    await wait(
+      db,
+      (events) =>
+        events.some((e) => e.event === "runtime" && e.status.state === "conflicted") &&
+        events.some((e) => e.event === "workspace" && e.status.state === "idle"),
     );
     const conflicted = await status(b);
     expect(conflicted.runtime).toMatchObject({ state: "conflicted", reason: "conflicted" });
