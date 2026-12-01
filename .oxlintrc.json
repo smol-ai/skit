@@ -192,6 +192,7 @@
         "packages/skit-server-effect/test/e2e.test.ts",
         "packages/skit-server-effect/test/e2e-skills-sh.test.ts",
         "packages/skit-server-effect/test/e2e-author-sync.test.ts",
+        "packages/skit-server-effect/test/e2e-daemon.test.ts",
         "packages/skit-server-effect/test/e2e-publish.test.ts"
       ],
       "rules": {
