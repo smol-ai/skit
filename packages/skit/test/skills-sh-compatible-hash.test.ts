@@ -22,7 +22,7 @@ import { Revision } from "../src/library/snapshot.js";
 import { testPlatformLayer } from "./helpers/platform.js";
 import { makeMachineId } from "../src/library/entity-ids.js";
 
-it.effect("matches skills@1.9.0 framing, exclusions, normalization, and contained symlinks", () =>
+it.effect("matches skills@1.10.1 framing, exclusions, normalization, and contained symlinks", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const process = yield* SourceProcess;
@@ -59,13 +59,13 @@ it.effect("matches skills@1.9.0 framing, exclusions, normalization, and containe
       ["__pypackages__/ignored", "../a.txt"],
     ])
       yield* fs.symlink(target!, join(skill, path!));
-    const chunk = new URL("_chunks/remove.mjs", import.meta.resolve("skills")).href;
+    const chunk = new URL("_chunks/list-state.mjs", import.meta.resolve("skills")).href;
     const actual = yield* process.output("node", [
       "--input-type=module",
       "-e",
       `import {computeSkillFolderHash} from ${JSON.stringify(chunk)}; console.log(await computeSkillFolderHash(${JSON.stringify(skill)}));`,
     ]);
-    expect(actual.exitCode).toBe(0);
+    expect(actual.exitCode, actual.stderr).toBe(0);
     const expected = new TextDecoder().decode(actual.stdout).trim();
     const computed = yield* computeSkillsShCompatibleHash(skill, skill, 2);
     expect(computed).toBe(expected);
