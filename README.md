@@ -189,8 +189,8 @@ The [SKIT server](packages/skit-server-effect/README.md) is open source, and sup
 
 Run `pnpm install --frozen-lockfile`, then `pnpm lint:code` for the existing SKIT
 rules and the Effect language service's recommended type-aware diagnostics.
-The pinned versions are `@effect/tsgo` 0.67.5, Oxlint 1.92.0, and
-`oxlint-tsgolint` 7.0.2006. Update them together against the
+The pinned versions are `@effect/tsgo` 0.76.2, Oxlint 1.97.0, and
+`oxlint-tsgolint` 7.0.2009. Update them together against the
 [upstream compatibility table](https://github.com/Effect-TS/tsgo#supported-package-versions).
 
 VS Code users can install the recommended Oxc extension. Workspace settings run

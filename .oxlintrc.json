@@ -165,7 +165,12 @@
           {
             "patterns": [
               {
-                "regex": "^\\.\\./\\.\\./(?:skit/src/|cli/src/(?!front-end(?:\\.js)?$))",
+                "group": [
+                  "../../skit/src/**",
+                  "../../cli/src/**",
+                  "!../../cli/src/front-end",
+                  "!../../cli/src/front-end.js"
+                ],
                 "message": "TUI and Storybook must import CLI/core behavior through packages/cli/src/front-end.ts so core has one runtime identity."
               }
             ]

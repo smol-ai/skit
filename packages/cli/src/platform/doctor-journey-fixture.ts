@@ -195,9 +195,11 @@ export const makeDoctorJourneyFixture = Effect.fn("Storybook.makeDoctorJourneyFi
           responses.map((response) => JSON.stringify(response)).join("\n") + "\n",
         ),
       );
+      const code = ChildProcessSpawner.ExitCode(0);
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(1),
-        exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+        exitCode: Effect.succeed(code),
+        exitStatus: Effect.succeed({ _tag: "Exited", code }),
         isRunning: Effect.succeed(false),
         kill: () => Effect.void,
         stdin: Sink.drain,

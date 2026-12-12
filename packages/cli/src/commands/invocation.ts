@@ -22,7 +22,7 @@ type Node =
   | Param.Optional<Param.ParamKind, unknown>
   | Param.Variadic<Param.ParamKind, unknown>;
 
-// Effect 4.1.2 publishes these node types, but its traversal helpers are internal-only.
+// Effect 4.2.1 publishes these node types, but its traversal helpers are internal-only.
 function singles(param: Param.Any): Param.Single<Param.ParamKind, unknown>[] {
   const node = param as Node;
   if (node._tag === "Single") return [node];

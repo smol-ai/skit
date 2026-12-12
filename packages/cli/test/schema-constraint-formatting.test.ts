@@ -39,7 +39,7 @@ test.each([
   },
 );
 
-// These are the Effect 4.1.2 built-ins used by SKIT, including checks introduced by
+// These are the Effect 4.2.1 built-ins used by SKIT, including checks introduced by
 // Int / Finite / NonEmptyString. Assert actionable bounds after the real JSON codec.
 test.each([
   [
