@@ -22,7 +22,7 @@ type Node =
   | Param.Optional<Param.ParamKind, unknown>
   | Param.Variadic<Param.ParamKind, unknown>;
 
-// Effect 4.1.2 publishes these node types, but its traversal helpers are internal-only.
+// Effect 4.2.1 publishes these node types, but its traversal helpers are internal-only.
 function singles(param: Param.Any): Param.Single<Param.ParamKind, unknown>[] {
   const node = param as Node;
   if (node._tag === "Single") return [node];
@@ -76,15 +76,15 @@ function omittedValue(param: Param.Any): Option.Option<unknown> {
     case "Map":
       return Option.map(omittedValue(node.param), node.f);
     case "Transform":
-      return Option.none();
+      return node.fallback?._tag === "Default" ? Option.some(node.fallback.value) : Option.none();
   }
 }
 
-function hasTransform(param: Param.Any): boolean {
+function hasUndocumentedTransform(param: Param.Any): boolean {
   const node = param as Node;
-  if (node._tag === "Transform") return true;
+  if (node._tag === "Transform" && node.fallback?._tag !== "Default") return true;
   if (node._tag === "Single") return false;
-  return hasTransform(node.param);
+  return hasUndocumentedTransform(node.param);
 }
 
 function describe(param: Param.Any): InvocationParameter[] {
@@ -125,7 +125,9 @@ function describe(param: Param.Any): InvocationParameter[] {
         ...(!required && defaultValue.status === "unavailable"
           ? ["Default cannot be extracted without executing a parser."]
           : []),
-        ...(hasTransform(param) ? ["Additional parser checks are not documented."] : []),
+        ...(hasUndocumentedTransform(param)
+          ? ["Additional parser checks are not documented."]
+          : []),
       ],
     };
   });

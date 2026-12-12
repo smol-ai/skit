@@ -62,9 +62,11 @@ function bootstrapFixture(statuses: Array<StatusReply>) {
       const output = Stream.fromIterable(
         exit.output === undefined ? [] : [new TextEncoder().encode(exit.output)],
       );
+      const code = ChildProcessSpawner.ExitCode(exit.code);
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(1),
-        exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exit.code)),
+        exitCode: Effect.succeed(code),
+        exitStatus: Effect.succeed({ _tag: "Exited", code }),
         isRunning: Effect.succeed(false),
         kill: () => Effect.void,
         stdin: Sink.drain,

@@ -98,9 +98,11 @@ const makeMachine = Effect.gen(function* () {
       const args = command.args.map((arg) => (typeof arg === "string" ? arg : Redacted.value(arg)));
       const store = command.command === "/usr/bin/security" || command.command === "secret-tool";
       if (!store) yield* Ref.update(opened, (urls) => [...urls, ...args]);
+      const code = ChildProcessSpawner.ExitCode(store ? 1 : 0);
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(1),
-        exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(store ? 1 : 0)),
+        exitCode: Effect.succeed(code),
+        exitStatus: Effect.succeed({ _tag: "Exited", code }),
         isRunning: Effect.succeed(false),
         kill: () => Effect.void,
         stdin: Sink.drain,

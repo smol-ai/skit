@@ -10,6 +10,7 @@ const SystemErrorTags = Schema.Literals([
   "AlreadyExists",
   "BadResource",
   "Busy",
+  "DirectoryNotEmpty",
   "InvalidData",
   "NotFound",
   "PermissionDenied",

@@ -204,6 +204,7 @@ const fileFailureNames = {
   BadArgument: "The file operation has invalid arguments",
   BadResource: "The file is no longer available",
   Busy: "The file or folder is busy",
+  DirectoryNotEmpty: "The folder is not empty",
   InvalidData: "The file contains invalid data",
   NotFound: "The file or folder was not found",
   PermissionDenied: "File access was denied",

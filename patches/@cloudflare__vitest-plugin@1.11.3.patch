@@ -1,0 +1,13 @@
+diff --git a/dist/pool/index.mjs b/dist/pool/index.mjs
+--- a/dist/pool/index.mjs
++++ b/dist/pool/index.mjs
+@@ -16273,6 +16273,9 @@
+ 		if (event === "message") {
+ 			const messageWrapper = (m) => {
+ 				const d = structuredSerializableParse(m.data);
++				if (d?.t === "q" && d.m === "fetchWarmModules") {
++					return this.socket.send(structuredSerializableStringify({ t: "s", i: d.i, r: {} }));
++				}
+ 				if (d && typeof d === "object" && "m" in d && "a" in d && "i" in d && Array.isArray(d.a) && d.m === "fetch") {
+ 					assert(this.socket, "Message received from Worker before initialisation");
+ 					const specifier = d.a[0];
