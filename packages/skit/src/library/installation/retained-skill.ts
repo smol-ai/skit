@@ -6,7 +6,11 @@ import { type InstalledSkill } from "../device-state.js";
 import { type LibraryState } from "../library-state.js";
 import { globalEnabled } from "../enabled.js";
 import { installedSkillSource } from "./installed-skill-source.js";
-import { copySkill, InstalledSkillFailure } from "../../installed-skills/files.js";
+import {
+  checkSkillDependencies,
+  copySkill,
+  InstalledSkillFailure,
+} from "../../installed-skills/files.js";
 import { losslessTree } from "../../installed-skills/backups.js";
 import { readOwnershipMarker } from "../../installed-skills/marker-inspection.js";
 import {
@@ -36,6 +40,7 @@ export const prepareInstalledSkillRebuild = Effect.fn("Install.prepareRebuild")(
       const source = yield* installedSkillSource(state, originalsPath, skill, version);
       if (source.kind !== "source")
         return yield* new InstalledSkillFailure({ reason: source.reason });
+      yield* checkSkillDependencies(source);
       return source.retainedPath;
     }),
   );
@@ -106,7 +111,17 @@ export const reproducible = Effect.fn("Install.reproducible")(function* (
           yield* fs.makeTempDirectoryScoped({ prefix: "skit-reproduce-" }),
           "skill",
         );
-        yield* copySkill({ ...source, target, invocationIntent, destination });
+        const copied = yield* Effect.result(
+          copySkill({ ...source, target, invocationIntent, destination }),
+        );
+        if (copied._tag === "Failure") {
+          if (
+            copied.failure._tag === "InstalledSkillFailure" &&
+            copied.failure.reason._tag === "BundledNodeModules"
+          )
+            return undefined;
+          return yield* copied.failure;
+        }
         return yield* losslessTree(destination);
       }),
     );

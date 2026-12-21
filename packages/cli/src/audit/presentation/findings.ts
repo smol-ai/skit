@@ -35,6 +35,8 @@ const frontmatterSummary = ({
 const summary = (reason: AuditFindingReason): readonly Inline[] =>
   AuditFindingReason.match(reason, {
     FrontmatterCompatibility: frontmatterSummary,
+    SkillDependencyScanIncomplete: () => ["Could not check these paths for node_modules"],
+    SkillNodeModules: () => ["Investigate this skill’s node_modules before running its scripts"],
     AmbiguousLockfileAttribution: ({ skill }) => [
       "The installation records do not identify one source for skill ",
       { code: skill },

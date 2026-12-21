@@ -6,7 +6,7 @@ import { libraryOriginalsPath } from "./store/library-store.js";
 import { emptyLibraryState, prepareLibrarySets, type LibraryState } from "./library-state.js";
 import { type InstalledSkill } from "./device-state.js";
 import type { Snapshot } from "./snapshot.js";
-import { skillsToCheckForDuplicates, deviceInstallationIntent } from "./enabled.js";
+import { enabledAt, skillsToCheckForDuplicates, deviceInstallationIntent } from "./enabled.js";
 import { edit } from "./library-edit.js";
 import { currentSkillVersion, enabledSkillIds, versionBacking } from "./library-contracts.js";
 import { collectionVersionPath } from "./collection-version.js";
@@ -62,6 +62,7 @@ const decide = Effect.fn("Library.decide")(function* (
   install: Extract<InstalledSkillChange, { readonly _tag: "Install" }>,
   folder: InstalledSkills.Folder,
   rules: {
+    readonly sameInvocation: boolean;
     readonly next: LibraryState;
     readonly originalsPath: string;
     readonly approvals: readonly Approval[];
@@ -105,7 +106,19 @@ const decide = Effect.fn("Library.decide")(function* (
     };
   // Decided against the hash an installed folder is verified with.
   const current = facts.hash;
-  const { hash } = yield* files.build(install, rules.next, rules.originalsPath);
+  const built = yield* Effect.result(files.build(install, rules.next, rules.originalsPath));
+  // A previous release could install bundled dependencies. Compare against its recorded
+  // baseline only for the same version and invocation. Any actual write still stages afresh.
+  let hash;
+  if (built._tag === "Success") hash = built.success.hash;
+  else if (
+    built.failure._tag === "InstalledSkillFailure" &&
+    built.failure.reason._tag === "BundledNodeModules" &&
+    recorded?.skill_version_id === install.skillVersionId &&
+    rules.sameInvocation
+  )
+    hash = recorded.expected_hash;
+  else return yield* built.failure;
   const marker = facts.marker.kind === "valid" ? facts.marker.marker : null;
   const conflicts = installedSkillConflicts(
     { ...recorded, skill_id: install.skillId },
@@ -373,6 +386,7 @@ export const planChanges = Effect.fn("Library.planChanges")(function* (
         // Without this device's folders, a copy is brought up to date only where one is recorded.
         if (!converges && recorded === undefined) continue;
         const folder = yield* files.inspect(path);
+        const invocation = scoped.invocation_policies?.[skill.skill_id] ?? "declared";
         const change = yield* decide(
           {
             _tag: "Install",
@@ -381,11 +395,14 @@ export const planChanges = Effect.fn("Library.planChanges")(function* (
             destination: target.destination,
             root: target.root,
             path,
-            invocation: scoped.invocation_policies?.[skill.skill_id] ?? "declared",
+            invocation,
             ...(recorded === undefined ? {} : { recorded }),
           },
           folder,
           {
+            sameInvocation:
+              (enabledAt(base, scoped.scope)?.invocation_policies?.[skillId] ?? "declared") ===
+              invocation,
             next,
             originalsPath: libraryOriginalsPath(home),
             approvals,

@@ -1,7 +1,7 @@
 import { HarnessDiscoveryFailed } from "../src/harnesses/discovery-failures.js";
 import { skitLayer, SourceProcess, skitConfigurationLayer } from "../src/platform/index.js";
 import { NodeServices } from "@effect/platform-node";
-import { it } from "@effect/vitest";
+import { describe, it } from "@effect/vitest";
 import { Effect, Fiber, FileSystem, Layer, Result, Schedule, Schema } from "effect";
 import { libraryDoctorReport, type LibraryInventory } from "../src/library/inventory.js";
 
@@ -25,104 +25,118 @@ import { nativeLibraryFixture } from "./helpers/native-library.js";
 
 import { captureDisk } from "./helpers/disk-snapshot.js";
 
-it.effect.each([false, true])(
-  "assembles native diagnostics without probes for custom roots (unreadable alias: %s)",
-  (unreadable) =>
-    Effect.gen(function* () {
-      const f = yield* nativeLibraryFixture;
-      const fs = yield* FileSystem.FileSystem;
-      const cwd = join(f.root, "project");
-      const globalCopy = join(f.root, "claude", "global-review");
-      const projectCopy = join(cwd, ".claude", "skills", "project-review");
-      for (const path of [globalCopy, projectCopy]) {
-        yield* fs.makeDirectory(path, { recursive: true });
-        yield* fs.writeFileString(
-          join(path, "SKILL.md"),
-          "---\nname: review\ndescription: Review\n---\nReview bytes.\n",
-        );
-      }
-      const loop = join(f.root, "claude", "loop");
-      if (unreadable) yield* fs.symlink(loop, loop);
-      const inventory: LibraryInventory = { skills: [], unmanaged: [], installed_skills: [] };
-      const before = yield* captureDisk([f.root]);
-      const report = yield* inspectNativeDiscovery(inventory, {
-        cwd,
-        home: f.root,
-        configHome: join(f.root, "config"),
-        overrides: {
-          codex: [join(f.root, "codex"), join(f.root, "other-codex")],
-          "claude-code": [join(f.root, "claude")],
-          opencode: [join(f.root, "opencode")],
-          devin: [join(f.root, "devin")],
-        },
-      }).pipe(
-        Effect.provide(
-          skitConfigurationLayer(f.home).pipe(
-            Layer.provideMerge(
-              Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {
-                spawn: () => Effect.die("Custom-root diagnostics must not spawn a native probe"),
-              }),
+describe("skit doctor", () => {
+  describe("Doctor warns about installed node_modules without changing the Skill.", () => {
+    it.effect.each([false, true])(
+      "assembles native diagnostics without probes for custom roots (unreadable alias: %s)",
+      (unreadable) =>
+        Effect.gen(function* () {
+          const f = yield* nativeLibraryFixture;
+          const fs = yield* FileSystem.FileSystem;
+          const cwd = join(f.root, "project");
+          const globalCopy = join(f.root, "claude", "global-review");
+          const projectCopy = join(cwd, ".claude", "skills", "project-review");
+          for (const path of [globalCopy, projectCopy]) {
+            yield* fs.makeDirectory(path, { recursive: true });
+            yield* fs.writeFileString(
+              join(path, "SKILL.md"),
+              "---\nname: review\ndescription: Review\n---\nReview bytes.\n",
+            );
+          }
+          const modules = join(globalCopy, "tools", "node_modules");
+          yield* fs.makeDirectory(modules, { recursive: true });
+          const alias = join(f.root, "claude", "alias");
+          yield* fs.symlink(globalCopy, alias);
+          const loop = join(f.root, "claude", "loop");
+          if (unreadable) yield* fs.symlink(loop, loop);
+          const inventory: LibraryInventory = { skills: [], unmanaged: [], installed_skills: [] };
+          const before = yield* captureDisk([f.root]);
+          const report = yield* inspectNativeDiscovery(inventory, {
+            cwd,
+            home: f.root,
+            configHome: join(f.root, "config"),
+            overrides: {
+              codex: [join(f.root, "codex"), join(f.root, "other-codex")],
+              "claude-code": [join(f.root, "claude")],
+              opencode: [join(f.root, "opencode")],
+              devin: [join(f.root, "devin")],
+            },
+          }).pipe(
+            Effect.provide(
+              skitConfigurationLayer(f.home).pipe(
+                Layer.provideMerge(
+                  Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {
+                    spawn: () =>
+                      Effect.die("Custom-root diagnostics must not spawn a native probe"),
+                  }),
+                ),
+              ),
             ),
-          ),
-        ),
-        Effect.provideService(SourceProcess, {
-          run: () => Effect.die("Unexpected native process"),
-          output: () => Effect.die("Unexpected native process"),
-        }),
-      );
-      const encoded = yield* Schema.encodeEffect(Schema.toCodecJson(DoctorReport))({
-        ...libraryDoctorReport(inventory),
-        ...report,
-      });
-      yield* Schema.decodeUnknownEffect(DoctorReport)(encoded);
-      expect(report.codex.status).toBe("skipped");
-      expect(report.codex).toHaveProperty("rootOverrides", [
-        join(f.root, "codex"),
-        join(f.root, "other-codex"),
-      ]);
-      expect(report.codex).not.toHaveProperty("protocol");
-      expect(report.codex).not.toHaveProperty("detail");
-      expect(report.listing_budgets[0]).toMatchObject({
-        _tag: "Unavailable",
-        harness: "codex",
-        cwd,
-      });
-      expect(report.listing_budgets[0]).toHaveProperty("reason", {
-        _tag: "CustomRoot",
-        roots: [join(f.root, "codex"), join(f.root, "other-codex")],
-      });
-      expect(report.listing_budgets[0]).not.toHaveProperty("detail");
-      expect(report.listing_budgets[1]).toMatchObject({ harness: "claude-code", cwd });
-      for (const check of report.harnesses) {
-        expect(check).toHaveProperty("rootOverrides");
-        expect(check).not.toHaveProperty("protocol");
-        expect(check).not.toHaveProperty("detail");
-        expect(check).not.toHaveProperty("limitations");
-      }
-      expect(report.harnesses.map((check) => [check.harness, check.status, check.cwd])).toEqual([
-        ["claude-code", "skipped", cwd],
-        ["opencode", "skipped", cwd],
-        ["devin", "skipped", cwd],
-      ]);
-      const claude = report.harnesses.find((check) => check.harness === "claude-code");
-      expect(
-        claude?.locations
-          ?.flatMap((location) => location.aliases.map((alias) => alias.path))
-          .sort(),
-      ).toEqual([globalCopy, projectCopy].sort());
-      for (const check of report.harnesses) {
-        expect(check.locations?.every((location) => location.harness === check.harness)).toBe(true);
-        expect(
-          Boolean(
-            check.aliasErrors?.some(
-              (error) => error.path === loop && error.reason._tag === "Unreadable",
-            ),
-          ),
-        ).toBe(unreadable);
-      }
-      expect(yield* captureDisk([f.root])).toEqual(before);
-    }).pipe(Effect.scoped, Effect.provide(skitLayer)),
-);
+            Effect.provideService(SourceProcess, {
+              run: () => Effect.die("Unexpected native process"),
+              output: () => Effect.die("Unexpected native process"),
+            }),
+          );
+          const encoded = yield* Schema.encodeEffect(Schema.toCodecJson(DoctorReport))({
+            ...libraryDoctorReport(inventory),
+            ...report,
+          });
+          yield* Schema.decodeUnknownEffect(DoctorReport)(encoded);
+          expect(report.nodeModulesPaths).toEqual([yield* fs.realPath(modules)]);
+          expect(report.codex.status).toBe("skipped");
+          expect(report.codex).toHaveProperty("rootOverrides", [
+            join(f.root, "codex"),
+            join(f.root, "other-codex"),
+          ]);
+          expect(report.codex).not.toHaveProperty("protocol");
+          expect(report.codex).not.toHaveProperty("detail");
+          expect(report.listing_budgets[0]).toMatchObject({
+            _tag: "Unavailable",
+            harness: "codex",
+            cwd,
+          });
+          expect(report.listing_budgets[0]).toHaveProperty("reason", {
+            _tag: "CustomRoot",
+            roots: [join(f.root, "codex"), join(f.root, "other-codex")],
+          });
+          expect(report.listing_budgets[0]).not.toHaveProperty("detail");
+          expect(report.listing_budgets[1]).toMatchObject({ harness: "claude-code", cwd });
+          for (const check of report.harnesses) {
+            expect(check).toHaveProperty("rootOverrides");
+            expect(check).not.toHaveProperty("protocol");
+            expect(check).not.toHaveProperty("detail");
+            expect(check).not.toHaveProperty("limitations");
+          }
+          expect(report.harnesses.map((check) => [check.harness, check.status, check.cwd])).toEqual(
+            [
+              ["claude-code", "skipped", cwd],
+              ["opencode", "skipped", cwd],
+              ["devin", "skipped", cwd],
+            ],
+          );
+          const claude = report.harnesses.find((check) => check.harness === "claude-code");
+          expect(
+            claude?.locations
+              ?.flatMap((location) => location.aliases.map((alias) => alias.path))
+              .sort(),
+          ).toEqual([alias, globalCopy, projectCopy].sort());
+          for (const check of report.harnesses) {
+            expect(check.locations?.every((location) => location.harness === check.harness)).toBe(
+              true,
+            );
+            expect(
+              Boolean(
+                check.aliasErrors?.some(
+                  (error) => error.path === loop && error.reason._tag === "Unreadable",
+                ),
+              ),
+            ).toBe(unreadable);
+          }
+          expect(yield* captureDisk([f.root])).toEqual(before);
+        }).pipe(Effect.scoped, Effect.provide(skitLayer)),
+    );
+  });
+});
 
 const processLayer = (stdout: unknown, exitCode = 0, stderr = "") =>
   Layer.effect(

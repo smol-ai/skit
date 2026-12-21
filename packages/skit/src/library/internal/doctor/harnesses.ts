@@ -1,3 +1,4 @@
+import { auditNodeModules } from "../../../installed-skills/node-modules.js";
 import { DiscoveryProtocol } from "../../../harnesses/discovery-contracts.js";
 import { HarnessProbeFailure } from "../../../harnesses/probe-failures.js";
 import type { LibraryInventory } from "../../library-state.js";
@@ -80,6 +81,8 @@ export const HarnessDoctorCheck = Schema.Struct({
 export type HarnessDoctorCheck = typeof HarnessDoctorCheck.Type;
 export const DoctorReport = Schema.Struct({
   ...LibraryDoctorReport.fields,
+  dependencyScanUnreadable: Schema.optionalKey(Schema.Array(Schema.String)),
+  nodeModulesPaths: Schema.optionalKey(Schema.Array(Schema.String)),
   codex: CodexDoctorCheck,
   listing_budgets: Schema.Array(ListingBudget),
   harnesses: Schema.Array(HarnessDoctorCheck),
@@ -635,8 +638,13 @@ export const inspectNativeDiscovery = Effect.fn("Doctor.inspectNativeDiscovery")
     ],
     { errors: aliasErrors },
   );
+  const dependencies = yield* auditNodeModules(locations.map((location) => location.canonicalPath));
+  const nodeModulesPaths = dependencies.flatMap((item) => item.locations);
+  const dependencyScanUnreadable = dependencies.flatMap((item) => item.unreadable);
   const { listingBudget, ...nativeCodex } = codex;
   return {
+    ...(dependencyScanUnreadable.length ? { dependencyScanUnreadable } : {}),
+    ...(nodeModulesPaths.length ? { nodeModulesPaths } : {}),
     codex: nativeCodex,
     listing_budgets: [
       listingBudget ?? {

@@ -1,9 +1,10 @@
 import { inspectOwnershipMarker, readOwnershipMarker } from "./marker-inspection.js";
 import { installedSkillConflicts, type InstalledSkillConflict } from "./conflict.js";
+import { bundledNodeModules } from "./node-modules.js";
 import { copyLocalTree } from "../platform/copy-tree.js";
 import { Effect, FileSystem, Schema } from "effect";
 import type { PlatformError } from "effect/PlatformError";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { OwnershipMarker } from "./ownership-marker.js";
 import { type InstallDestination } from "./destination.js";
 import { Hash } from "../shared/hash.js";
@@ -38,6 +39,7 @@ export interface SkillSource {
 
 export const InstalledSkillFailureReason = Schema.TaggedUnion({
   InvalidTree: { reason: TreeErrorReason },
+  BundledNodeModules: { path: Schema.String },
   SharedPathOutsideSkill: { path: Schema.String },
   DestinationAppeared: { path: Schema.String },
   IdentityChanged: { path: Schema.String },
@@ -82,6 +84,24 @@ const copyInstalledSkillTree = Effect.fn("Install.copyTree")((from: string, to: 
   ),
 );
 
+export const checkSkillDependencies = Effect.fn("Install.checkSkillDependencies")(function* (
+  source: Pick<SkillSource, "sourcePath" | "shared"> & { libraryPath: string },
+) {
+  const shared = [];
+  for (const mapping of source.shared ?? []) {
+    const to = normalize(mapping.to);
+    if (to.startsWith("..") || isAbsolute(mapping.to))
+      return yield* new InstalledSkillFailure({
+        reason: { _tag: "SharedPathOutsideSkill", path: mapping.to },
+      });
+    shared.push({ from: join(source.libraryPath, mapping.from), to });
+  }
+  const path = yield* bundledNodeModules(source.sourcePath, shared);
+  if (path !== undefined)
+    return yield* new InstalledSkillFailure({ reason: { _tag: "BundledNodeModules", path } });
+  return shared;
+});
+
 export const copySkill = Effect.fn("Install.copySkill")(function* (
   request: SkillSource & { destination: string; libraryPath: string },
 ): Effect.fn.Return<
@@ -90,17 +110,19 @@ export const copySkill = Effect.fn("Install.copySkill")(function* (
   FileSystem.FileSystem | LinkStat
 > {
   const fs = yield* FileSystem.FileSystem;
+  const shared = yield* checkSkillDependencies(request);
   // overwrite stays false: copying onto an existing tree must fail, not merge.
   yield* copyInstalledSkillTree(request.sourcePath, request.destination);
-  for (const mapping of request.shared ?? []) {
+  for (const mapping of shared) {
     const target = resolve(request.destination, mapping.to);
-    if (relative(request.destination, target).startsWith(".."))
-      return yield* new InstalledSkillFailure({
-        reason: { _tag: "SharedPathOutsideSkill", path: mapping.to },
-      });
     yield* fs.makeDirectory(dirname(target), { recursive: true }).pipe(Effect.uninterruptible);
-    yield* copyInstalledSkillTree(join(request.libraryPath, mapping.from), target);
+    yield* copyInstalledSkillTree(mapping.from, target);
   }
+  // The source can change between preflight and copy. Verify the assembled bytes too.
+  yield* checkSkillDependencies({
+    sourcePath: request.destination,
+    libraryPath: request.destination,
+  });
   yield* applyInvocationPolicy(
     request.destination,
     request.target,

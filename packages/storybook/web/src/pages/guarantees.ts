@@ -115,9 +115,8 @@ export const guaranteesPage = (
                       label: `Tests in ${file}`,
                       items: tests
                         .filter((entry) => entry.file === file)
-                        .map(({ test }) => {
+                        .map(({ key, test }) => {
                           const flow = atlas.flows.find((flow) => flow.name === test.title);
-                          const key = JSON.stringify([file, ...test.ancestorTitles, test.title]);
                           const label = flow ? "Recorded flow" : "Test";
                           return {
                             ...(flow

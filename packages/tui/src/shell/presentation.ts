@@ -143,7 +143,13 @@ export function auditPresentation(report: AuditReportV1Alpha4) {
       `Scope: ${{ user: "User configuration", project: "Project configuration", legacy: "Legacy configuration" }[capability.scope]}`,
       `harnesses: ${capability.harnessIds.join(", ") || "none"}`,
       `Provenance: ${auditConfidenceLabel(capability.provenance.confidence)} | ${auditOriginLabel(capability.provenance.origin)}`,
-      ...related.map((finding) => `${finding.severity}: ${auditFindingText(finding.reason)}`),
+      ...related.flatMap((finding) => [
+        `${finding.severity}: ${auditFindingText(finding.reason)}`,
+        ...(finding.reason._tag === "SkillNodeModules" ||
+        finding.reason._tag === "SkillDependencyScanIncomplete"
+          ? finding.locations
+          : []),
+      ]),
       ...staticFindings,
       ...riskFlags.map(() => "Risk indicator detected; inspect the supporting evidence."),
     ];

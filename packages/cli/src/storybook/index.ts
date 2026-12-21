@@ -52,7 +52,7 @@ export const outputStories: readonly Output[] = outputs.map((story) => ({
         }),
       }
     : {}),
-  ...(story._tag === "Result" && story.scenario ? { scenario: story.scenario } : {}),
+  ...(story.scenario ? { scenario: story.scenario } : {}),
 }));
 
 export const journeyStories: readonly Journey[] = journeys.map((story) => ({

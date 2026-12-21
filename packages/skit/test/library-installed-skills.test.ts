@@ -1,8 +1,15 @@
+import sync from "./fixtures/sync-guarantees.json" with { type: "json" };
+import { previewSyncInstalledSkills } from "../src/library/internal/sync/installed-skills.js";
+import { libraryManifestFromLocalState } from "../src/library/library-state.js";
 import { loadOperations, LibraryWriter, loadLibrary } from "../src/library/store/library-store.js";
 import { SqlClient } from "effect/sql";
 import { libraryDatabasePath, withLibraryDatabase } from "../src/library/database.js";
 import { libraryDoctorReport } from "../src/library/inventory/doctor-report.js";
 import { scanInventory } from "../src/library/inventory/refresh.js";
+import {
+  prepareInstalledSkillRebuild,
+  reproducible,
+} from "../src/library/installation/retained-skill.js";
 import { inspectInstalledSkill } from "../src/installed-skills/files.js";
 import {
   makeSkillId,
@@ -11,7 +18,7 @@ import {
   migratedMachineId,
 } from "../src/library/entity-ids.js";
 import { openLibrary, inLibrary, testRoots } from "./helpers/library-store.js";
-import { assert, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Result } from "effect";
 import { systemError } from "effect/PlatformError";
 import { execFileSync } from "node:child_process";
@@ -109,6 +116,95 @@ const boundCollectionWith = (second = false, emptyDirectories: readonly string[]
   });
 
 const boundCollection = boundCollectionWith();
+
+const existingBundledSkill = Effect.gen(function* () {
+  const { fs, home, targetRoot } = yield* boundCollectionWith(true, ["node_modules"]);
+  const initial = yield* loadLibrary(home);
+  const skill = initial.skills.find((item) => item.name === "review")!;
+  const path = join(targetRoot, "review");
+  yield* fs.makeDirectory(join(path, "node_modules"), { recursive: true });
+  yield* fs.writeFileString(join(path, "SKILL.md"), "raw Skill bytes\n");
+  const identity = {
+    installed_skill_id: makeInstalledSkillId(),
+    skill_id: skill.skill_id,
+    skill_version_id: currentSkillVersion(initial, skill)!.skill_version_id,
+    expected_hash: yield* deterministicTreeHash(path),
+  };
+  const copy: InstalledSkill = {
+    ...identity,
+    destination: "agents",
+    root: targetRoot,
+    path,
+    status: "installed",
+    installed_at: "2026-09-16T00:00:00.000Z",
+  };
+  const marker = JSON.stringify({ schemaVersion: 5, ...identity });
+  yield* fs.writeFileString(join(path, ".skit-ownership.json"), marker);
+  yield* inLibrary(home)(
+    LibraryWriter.use((writer) => writer.save({ ...initial, installed_skills: [copy] }, initial)),
+  );
+  return { fs, home, targetRoot, copy, marker, path };
+});
+
+describe(
+  sync.keepBundledDependencies.title,
+  { meta: { guarantee: sync.keepBundledDependencies } },
+  () => {
+    it.effect("keeps the existing copy when another Skill installs", () =>
+      Effect.gen(function* () {
+        const { fs, home, targetRoot, copy, marker, path } = yield* existingBundledSkill;
+        const before = yield* loadLibrary(home);
+        const preview = yield* previewSyncInstalledSkills(
+          before,
+          before,
+          yield* libraryManifestFromLocalState(before),
+          () => targetRoot,
+          false,
+        );
+        assert.deepStrictEqual(preview.conflicts, []);
+        assert.deepStrictEqual(preview.projections, [copy]);
+        const reconcile = installEnabledSkills({ home, target: "agents", root: targetRoot });
+        yield* inLibrary(home)(reconcile);
+        assert.strictEqual(yield* fs.readFileString(join(path, ".skit-ownership.json")), marker);
+        assert.isTrue(yield* fs.exists(join(targetRoot, "second", "SKILL.md")));
+      }).pipe(Effect.provide(skitLayer), Effect.scoped),
+    );
+    it.effect("preserves the pending backup when installation would restore node_modules", () =>
+      Effect.gen(function* () {
+        const { fs, home, targetRoot, copy, path } = yield* existingBundledSkill;
+        const reconcile = installEnabledSkills({ home, target: "agents", root: targetRoot });
+        const state = yield* loadLibrary(home);
+        const originals = join(home, "originals");
+        const backup = yield* interruptedBackup(copy);
+        assert.isFalse(yield* reproducible(backup, state, originals, copy.installed_skill_id));
+        const failure = yield* Effect.flip(inLibrary(home)(reconcile));
+        assert.deepInclude(failure, {
+          reason: { _tag: "BundledNodeModules", path: "node_modules" },
+        });
+        assert.isFalse(yield* fs.exists(path));
+        assert.isTrue(yield* fs.exists(backup));
+      }).pipe(Effect.provide(skitLayer), Effect.scoped),
+    );
+  },
+);
+
+describe("skit library undo", () => {
+  describe("Undo refuses to rebuild a Skill that bundles node_modules.", () => {
+    it.effect("rejects the retained source during preview", () =>
+      Effect.gen(function* () {
+        const { home, copy } = yield* existingBundledSkill;
+        const state = yield* loadLibrary(home);
+        const originals = join(home, "originals");
+        const refused = yield* Effect.flip(
+          prepareInstalledSkillRebuild(state, originals, copy, { source: "declared" }),
+        );
+        assert.deepInclude(refused, {
+          reason: { _tag: "BundledNodeModules", path: "node_modules" },
+        });
+      }).pipe(Effect.provide(skitLayer), Effect.scoped),
+    );
+  });
+});
 
 /** A released pending-backup layout left by a killed process, independent of today's writer. */
 const interruptedBackup = Effect.fn("Test.interruptedBackup")(function* (

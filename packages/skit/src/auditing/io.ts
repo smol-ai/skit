@@ -49,7 +49,7 @@ export const walk = Effect.fn("Audit.walk")(function* (
     const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => null));
     if (names === null) return;
     for (const name of names) {
-      if ([".git", "node_modules"].includes(name)) continue;
+      if (name === ".git" || name.toLowerCase() === "node_modules") continue;
       const path = `${directory}/${name}`;
       // The audit follows a symlinked directory on purpose: it reports what a Harness would see.
       // Cycles are bounded by the visited set of canonical keys above.

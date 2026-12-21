@@ -31,6 +31,35 @@ const link = (target: string, path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.symlink(target, path));
 
 describe("experimental capability audit", () => {
+  it.effect(
+    "warns about installed dependencies without auditing their skills or changing them",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const home = yield* scratch("skit-audit-dependencies-");
+        const root = join(home, ".agents", "skills");
+        const skill = join(root, "review");
+        const modules = join(skill, "tools", "node_modules");
+        const nested = join(modules, "package", "SKILL.md");
+        yield* write(join(skill, "SKILL.md"), "# Review");
+        yield* write(nested, "# Dependency");
+        yield* link(skill, join(root, "alias"));
+        yield* write(join(skill, "tools", "SKILL.md"), "# Nested skill");
+        yield* write(join(root, "clean", "SKILL.md"), "# Clean");
+        yield* write(join(root, "clean", "package.json"), "{}");
+        const report = yield* auditLocalCapabilitiesV1Alpha4({ home, cwd: join(home, "project") });
+        expect(report.findings.filter((item) => item.code === "skill-node-modules")).toMatchObject([
+          {
+            severity: "warning",
+            reason: { _tag: "SkillNodeModules" },
+            locations: [yield* fs.realPath(modules)],
+          },
+        ]);
+        expect(report.skills.map((item) => item.name)).not.toContain("package");
+        expect(yield* fs.readFileString(nested)).toBe("# Dependency");
+      }).pipe(Effect.provide(testPlatformLayer), Effect.scoped),
+  );
+
   it.effect.each([
     { source: "# fixture\nunsupported configuration", tag: "UnsupportedLine", line: 2 },
     { source: '["mcp_servers.local]\n', tag: "UnterminatedKey", line: 1 },

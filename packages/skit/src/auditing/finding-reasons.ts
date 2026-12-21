@@ -16,6 +16,8 @@ export const CodexConfigurationIssue = Schema.TaggedUnion({
 /** Audit findings retain the observed condition; frontends choose their explanations. */
 export const AuditFindingReason = Schema.TaggedUnion({
   FrontmatterCompatibility: { harness: HarnessName, issue: FrontmatterCompatibilityIssue },
+  SkillNodeModules: {},
+  SkillDependencyScanIncomplete: {},
   AmbiguousLockfileAttribution: { skill: Schema.String },
   CodexConfigurationInvalid: {
     scope: Schema.Literals(["user", "project"]),

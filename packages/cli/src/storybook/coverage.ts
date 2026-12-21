@@ -179,12 +179,12 @@ export const commandCoverage = commandDocuments(skitCommand).pipe(
         invocation: command.invocation,
         contracts,
         stories: outputStories
-          .filter(OutputStory.$is("Result"))
-          .filter((story) => contracts.includes(story.result.contract))
-          .filter(
-            (story) =>
-              story.commands === undefined || story.commands.includes(command.path.join(" ")),
-          )
+          .filter((story) => {
+            const listed = story.commands?.includes(command.path.join(" "));
+            return story._tag === "Failure"
+              ? listed === true
+              : contracts.includes(story.result.contract) && listed !== false;
+          })
           .map(outputStoryKey),
       };
     }),

@@ -37,7 +37,13 @@ describe("CLI storybook catalogs", () => {
           "repository forget": ["repository/forget"],
         });
         const names = new Set(commands.map(({ command }) => command));
-        for (const story of outputStories.filter(OutputStory.$is("Result"))) {
+        expect(commands.find((item) => item.command === "enable")?.stories).toContain(
+          "enable/bundled-node-modules",
+        );
+        expect(commands.find((item) => item.command === "doctor")?.stories).toContain(
+          "doctor/installed-node-modules",
+        );
+        for (const story of outputStories) {
           for (const command of story.commands ?? []) {
             expect(names.has(command), `${outputStoryKey(story)} names an unknown command`).toBe(
               true,

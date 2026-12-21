@@ -190,6 +190,20 @@ test("audit rows explain typed marker evidence rather than the generic legacy pr
   );
 });
 
+test.each(["SkillNodeModules", "SkillDependencyScanIncomplete"] as const)(
+  "shows %s paths in audit evidence",
+  (_tag) => {
+    const path = "/skills/review/tools/node_modules";
+    const model = auditPresentation({
+      ...report,
+      findings: [
+        { ...report.findings[1]!, severity: "warning", reason: { _tag }, locations: [path] },
+      ],
+    });
+    expect(model.skillItems[0]!.evidence).toContain(path);
+  },
+);
+
 test("an orphaned marker stays managed in provenance wording", () => {
   const model = auditPresentation({
     ...report,
