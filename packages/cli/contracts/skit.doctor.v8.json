@@ -312,6 +312,18 @@
         "additionalProperties": true
       }
     },
+    "dependencyScanUnreadable": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "nodeModulesPaths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "codex": {
       "type": "object",
       "properties": {
