@@ -21,6 +21,7 @@ import { treeFailure } from "../platform/tree-failure.js";
 const installedSkillFailureReason = (reason: InstalledSkillFailureReason): string =>
   InstalledSkillFailureReason.match(reason, {
     InvalidTree: ({ reason }) => treeFailure(reason),
+    BundledNodeModules: ({ path }) => `Installation blocked because the skill includes ${path}.`,
     SharedPathOutsideSkill: ({ path }) => `Shared mapping target escaped child: ${path}`,
     DestinationAppeared: ({ path }) => `Installed skill appeared before installing: ${path}`,
     IdentityChanged: ({ path }) =>
@@ -82,7 +83,10 @@ export const installedSkillsFailure = Match.type<typeof InstalledSkillsDataFailu
     InstalledSkillFailure: ({ reason }) =>
       describeFailure({
         summary: [installedSkillFailureReason(reason)],
-        next: ["Run ", { code: "skit doctor" }, " to inspect the installed skill, then retry."],
+        next:
+          reason._tag === "BundledNodeModules"
+            ? ["Use a version of the skill that omits bundled dependencies."]
+            : ["Run ", { code: "skit doctor" }, " to inspect the installed skill, then retry."],
       }),
     "Library.InstalledSkillInvalid": ({ reason }) =>
       describeFailure({

@@ -188,6 +188,13 @@
     "sectionOrder": 5,
     "title": "Sync keeps each repository’s installed Skills at that repository’s destination."
   },
+  "keepBundledDependencies": {
+    "key": "keepBundledDependencies",
+    "command": "sync",
+    "section": "Keeping device choices",
+    "sectionOrder": 5,
+    "title": "Sync keeps unchanged Skills with node_modules and any backups it cannot recreate."
+  },
   "ignoreInactiveEdits": {
     "key": "ignoreInactiveEdits",
     "command": "sync",

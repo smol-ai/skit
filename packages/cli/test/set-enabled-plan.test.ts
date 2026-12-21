@@ -2132,7 +2132,7 @@ describe("skit enable", () => {
     );
 
     it.effect.each(["follows-collection", "empty"] as const)(
-      "batch previews accumulate device choices with $ account bindings exactly as apply does",
+      "batch previews match apply when the account binding is %s",
       (accountBinding) =>
         Effect.gen(function* () {
           const f = yield* fixture;

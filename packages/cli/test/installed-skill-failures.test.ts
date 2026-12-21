@@ -19,6 +19,13 @@ import { installedSkillChangeReason } from "../src/library/presentation/installe
 
 test.each([
   [
+    new InstalledSkillFailure({
+      reason: { _tag: "BundledNodeModules", path: "tools/node_modules" },
+    }),
+    1,
+    "Installation blocked because the skill includes tools/node_modules",
+  ],
+  [
     new InstalledSkillInvalid({ reason: { _tag: "ManageTargetChanged", path: "/skills/review" } }),
     1,
     "folder to manage changed after preview",

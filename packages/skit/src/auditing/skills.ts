@@ -11,6 +11,7 @@ import { type JsonObject } from "../shared/json.js";
 import { Effect } from "effect";
 import { canonical, read, walk } from "./io.js";
 import { fileProvenance } from "./provenance.js";
+import { auditNodeModules } from "../installed-skills/node-modules.js";
 import { makePnpmSkillCheck } from "../installed-skills/pnpm-skills.js";
 import type { AuditFinding, AuditEntry } from "./schema.js";
 
@@ -126,6 +127,7 @@ export const auditSkills = Effect.fn("Audit.skills")(function* (
 
   const observations: AuditEntry[] = [];
   const findings: AuditFinding[] = [];
+  const subjects = new Map<string, string>();
   const checkPnpm = yield* makePnpmSkillCheck();
   for (const skill of candidates) {
     const baseName = basename(dirname(skill.path));
@@ -151,8 +153,30 @@ export const auditSkills = Effect.fn("Audit.skills")(function* (
         ...(skill.provenance?.parentPlugin ? { parentPlugin: skill.provenance.parentPlugin } : {}),
       },
     });
+    subjects.set(yield* canonical(dirname(skill.path)), skill.canonicalPath);
     observations.push(inspected.observation);
     findings.push(...inspected.findings);
+  }
+  for (const { root, locations, unreadable } of yield* auditNodeModules(subjects.keys())) {
+    const subject = subjects.get(root)!;
+    if (locations.length)
+      findings.push({
+        severity: "warning",
+        code: "skill-node-modules",
+        subject,
+        reason: { _tag: "SkillNodeModules" },
+        locations,
+        details: {},
+      });
+    if (unreadable.length)
+      findings.push({
+        severity: "warning",
+        code: "skill-dependency-scan-incomplete",
+        subject,
+        reason: { _tag: "SkillDependencyScanIncomplete" },
+        locations: unreadable,
+        details: {},
+      });
   }
   for (const [name, targets] of lockTargets)
     if (targets.size > 1 && lock[name])

@@ -30,6 +30,20 @@ export function renderDoctor(data: typeof DoctorReport.Type, context: RenderCont
       check.findings.some((finding) => finding._tag === "NameCollision"),
     );
   const findings: Block[] = [
+    ...(data.dependencyScanUnreadable?.length
+      ? finding(
+          "warn",
+          ["Could not check these paths for node_modules"],
+          data.dependencyScanUnreadable.map((path) => ({ text: [{ path }] })),
+        )
+      : []),
+    ...(data.nodeModulesPaths?.length
+      ? finding(
+          "warn",
+          ["Investigate installed node_modules before running skill scripts"],
+          data.nodeModulesPaths.map((path) => ({ text: [{ path }] })),
+        )
+      : []),
     ...data.issues.flatMap((issue) => {
       const next = conditionNextStep(issue.code, issue.conflicts);
       return finding(

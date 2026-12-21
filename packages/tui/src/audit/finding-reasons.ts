@@ -30,6 +30,8 @@ const frontmatter = ({
 export const auditFindingText = (reason: AuditFindingReason): string =>
   AuditFindingReason.match(reason, {
     FrontmatterCompatibility: frontmatter,
+    SkillDependencyScanIncomplete: () => "Could not check these paths for node_modules",
+    SkillNodeModules: () => "Investigate this skill’s node_modules before running its scripts",
     AmbiguousLockfileAttribution: ({ skill }) =>
       `The installation records do not identify one source for skill ${skill}`,
     CodexConfigurationInvalid: ({ scope, issue }) =>

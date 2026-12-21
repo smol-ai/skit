@@ -13,6 +13,7 @@ export const commandGuarantees = (
       sections: string[];
       title: string;
       tests: Array<{
+        key: string;
         file: string;
         test: {
           title: string;
@@ -38,17 +39,18 @@ export const commandGuarantees = (
         ? [file, { command: guarantee.command, key: guarantee.key }, title]
         : [file, ...ancestry, title],
     );
-  const results = new Map(
-    currentFiles.flatMap((file) =>
-      file.tests.map(
-        (test) =>
-          [
-            testKey(file.file, test.ancestorTitles, test.title, test.guarantee),
-            test.status,
-          ] as const,
-      ),
+  // Vitest can give several cases the same title. Pair them in declaration order
+  // before the UI filters rows, so each case keeps its own result and tooltip.
+  const results = Map.groupBy(
+    currentFiles.flatMap(({ file, tests }) =>
+      tests.map((test) => ({
+        key: testKey(file, test.ancestorTitles, test.title, test.guarantee),
+        status: test.status,
+      })),
     ),
+    (entry) => entry.key,
   );
+  const occurrences = new Map<string, number>();
   for (const file of atlas.guaranteeFiles ?? currentFiles) {
     let previousSection: string | undefined;
     const seenSections = new Set<string>();
@@ -80,14 +82,15 @@ export const commandGuarantees = (
         group = { key, sections, title, tests: [] };
         groups.set(key, group);
       }
+      const identity = testKey(file.file, test.ancestorTitles, test.title, test.guarantee);
+      const occurrence = occurrences.get(identity) ?? 0;
+      occurrences.set(identity, occurrence + 1);
+      const matches =
+        results.get(identity) ?? results.get(testKey(file.file, test.ancestorTitles, test.title));
       group.tests.push({
+        key: `${identity}:${occurrence}`,
         file: file.file,
-        test: {
-          ...test,
-          status:
-            results.get(testKey(file.file, test.ancestorTitles, test.title, test.guarantee)) ??
-            results.get(testKey(file.file, test.ancestorTitles, test.title)),
-        },
+        test: { ...test, status: matches?.[occurrence]?.status },
       });
     }
   }

@@ -359,6 +359,49 @@ describe("author command tests", () => {
     ],
   } satisfies Atlas;
 
+  it("expands two parameterized cases with identical titles and independent results", () => {
+    const example = {
+      name: "same title",
+      title: "same title",
+      ancestorTitles: ["skit author watch", "Edits are saved."],
+    };
+    const file = "watch.test.ts";
+    const duplicateCases = {
+      ...data,
+      guaranteeFiles: [{ file, tests: [example, example] }],
+      testReports: [
+        {
+          package: "cli",
+          startTime: 1000,
+          provenance: "current" as const,
+          files: [
+            {
+              file,
+              tests: [
+                { ...example, status: "passed" as const },
+                { ...example, status: "failed" as const },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    Scene.scene(
+      { update, view },
+      Scene.given(
+        update(
+          loadedAt(commandHref("author watch")),
+          Message.LoadedAtlas({ atlas: duplicateCases }),
+        ).model,
+      ),
+      settle,
+      Scene.click(Scene.role("button", { name: "Edits are saved. 1 passed, 1 failed" })),
+      Scene.expect(
+        Scene.role("button", { name: "Edits are saved. 1 passed, 1 failed" }),
+      ).toHaveAttr("aria-expanded", "true"),
+    );
+  });
+
   it("opens on the declared guarantee when neither package has a saved report", () => {
     const declarations = [
       {

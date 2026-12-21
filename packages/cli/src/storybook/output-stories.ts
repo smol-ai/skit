@@ -25,6 +25,7 @@ import {
   RecoveryInvalid,
   SetupImportInvalid,
   InstalledSkillInvalid,
+  InstalledSkillFailure,
 } from "@smolai/skit-core/library";
 import { SourceRestoreInvalid } from "@smolai/skit-core/library/source-restore/failures";
 import { systemError } from "effect/PlatformError";
@@ -84,20 +85,20 @@ import { result } from "../commands/result.js";
 import { recoveryActions } from "../library/recovery/output.js";
 import { setupUndoActions } from "../library/setup.js";
 
-export type OutputStory = Data.TaggedEnum<{
-  Result: {
-    readonly name: string;
-    readonly group: string;
-    readonly result: CommandResult;
-    readonly scenario?: {
-      readonly initial: string;
-      readonly trigger: string;
-      readonly result: string;
-    };
-    /** Commands this example demonstrates when a shared contract has different command behaviours. */
-    readonly commands?: readonly string[];
+interface StoryDetails {
+  readonly name: string;
+  readonly group: string;
+  readonly scenario?: {
+    readonly initial: string;
+    readonly trigger: string;
+    readonly result: string;
   };
-  Failure: { readonly name: string; readonly group: string; readonly failure: CommandFailure };
+  /** Explicit command links for failures or results shared by several commands. */
+  readonly commands?: readonly string[];
+}
+export type OutputStory = Data.TaggedEnum<{
+  Result: StoryDetails & { readonly result: CommandResult };
+  Failure: StoryDetails & { readonly failure: CommandFailure };
 }>;
 
 export const OutputStory = Data.taggedEnum<OutputStory>();
@@ -1013,6 +1014,29 @@ export const outputStories: ReadonlyArray<OutputStory> = [
       },
     }),
   ),
+  OutputStory.Result({
+    group: "doctor",
+    name: "installed-node-modules",
+    scenario: {
+      initial: "An installed review Skill contains tools/node_modules.",
+      trigger: "Run skit doctor --report-only.",
+      result: "Doctor identifies the directory for investigation and leaves the Skill in place.",
+    },
+    result: result("doctor", {
+      ok: true,
+      issues: [],
+      nodeModulesPaths: [`${storyHome}/.agents/skills/review/tools/node_modules`],
+      listing_budgets: [],
+      harnesses: [],
+      codex: {
+        status: "checked",
+        cwd: `${storyHome}/work/review-tools`,
+        instances: [],
+        findings: [],
+        errors: [],
+      },
+    }),
+  }),
   resultStory(
     "doctor",
     "healthy",
@@ -2749,6 +2773,22 @@ export const outputStories: ReadonlyArray<OutputStory> = [
       },
     }),
   ),
+  OutputStory.Failure({
+    group: "enable",
+    name: "bundled-node-modules",
+    commands: ["enable"],
+    scenario: {
+      initial: "The review Skill in the Library includes tools/node_modules.",
+      trigger: "Run skit enable review --global.",
+      result:
+        "SKIT blocks installation and identifies the bundled directory. The Skill remains in the Library.",
+    },
+    failure: classifyFailure(
+      new InstalledSkillFailure({
+        reason: { _tag: "BundledNodeModules", path: "tools/node_modules" },
+      }),
+    ),
+  }),
   ...SetupImportInvalid.fields.reason.literals.map((reason) =>
     failureStory(
       `setup-import-${reason}`,

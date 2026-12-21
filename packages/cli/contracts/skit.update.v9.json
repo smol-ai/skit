@@ -4253,6 +4253,25 @@
             "_tag": {
               "type": "string",
               "enum": [
+                "BundledNodeModules"
+              ]
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "path"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
                 "SharedPathOutsideSkill"
               ]
             },
@@ -48424,6 +48443,25 @@
           "required": [
             "_tag",
             "reason"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "BundledNodeModules"
+              ]
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "path"
           ],
           "additionalProperties": true
         },
