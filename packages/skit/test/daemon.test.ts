@@ -174,15 +174,27 @@ describe("skit daemon run", () => {
                   }),
                 },
                 credentials: () => Ref.get(credential),
-                library: noLibrary,
+                // Keep the Library retry timer out of this discovery-only test.
+                library: Effect.never,
               },
               (event) => Queue.offer(events, event).pipe(Effect.asVoid),
             ).pipe(Effect.forkScoped);
             let event = yield* Queue.take(events);
             while (event.event !== "runtime" || event.status.discovery_error !== "scope_missing")
               event = yield* Queue.take(events);
-            yield* TestClock.adjust("3 minutes");
-            assert.strictEqual(yield* Ref.get(calls), 1);
+            // Discovery reads workspace history between polls. Advancing past that I/O
+            // before the next sleep is registered can strand the daemon on a future tick.
+            const waitingForPoll = TestClock.testClockWith((clock) =>
+              Effect.gen(function* () {
+                while (clock.stateUnsafe().sleeps.length === 0) yield* Effect.yieldNow;
+              }),
+            );
+            yield* waitingForPoll;
+            for (let minute = 0; minute < 3; minute++) {
+              yield* TestClock.adjust("60 seconds");
+              yield* waitingForPoll;
+              assert.strictEqual(yield* Ref.get(calls), 1);
+            }
             yield* Ref.set(credential, "new");
             yield* TestClock.adjust("60 seconds");
             event = yield* Queue.take(events);
